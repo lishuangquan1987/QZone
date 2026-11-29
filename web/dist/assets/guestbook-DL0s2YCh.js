@@ -1,4 +1,4 @@
-import{m as S,c as r,e as n,a as w,t as i,k as q,i as E,l as M}from"./index-YGhtFubB.js";async function B(o,x){const c=S(),l=x.params.uin||c.uin,v=l===c.uin,y=v?c:(await r.user(l)).user;o.innerHTML=`<div class="page narrow">
+import{m as S,c as r,e as n,a as w,t as i,k as q,i as E,l as M}from"./index-BD3FIHOw.js";async function B(o,x){const c=S(),l=x.params.uin||c.uin,v=l===c.uin,y=v?c:(await r.user(l)).user;o.innerHTML=`<div class="page narrow">
     <header class="page-head">
       <div>
         <p class="page-eyebrow">GUESTBOOK</p>

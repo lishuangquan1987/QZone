@@ -1,4 +1,4 @@
-import{e,i as n,c as o,t as p}from"./index-YGhtFubB.js";import{p as d}from"./components-BigeiFtt.js";async function u(r,l){const t=(l.params.q||"").trim();if(r.innerHTML=`<div class="page">
+import{e,i as n,c as o,t as p}from"./index-BD3FIHOw.js";import{p as d}from"./components-C51Eo5YY.js";async function u(r,l){const t=(l.params.q||"").trim();if(r.innerHTML=`<div class="page">
     <header class="page-head">
       <div>
         <p class="page-eyebrow">SEARCH</p>

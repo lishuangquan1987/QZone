@@ -1,6 +1,6 @@
 import { api, type PostView } from '../api';
 import { mb, prepareImage } from '../image';
-import { renderMarkdown } from '../md';
+import { bindCodeHl, highlightCodes, renderMarkdown } from '../md';
 import { esc, icon, toast } from '../ui';
 import { bindThemeToggle, themeToggleHTML } from '../theme';
 import type { ViewCtx } from '../types';
@@ -8,6 +8,32 @@ import type { ViewCtx } from '../types';
 const CATEGORIES = ['随笔', '城市', '旅行', '技术', '阅读', '生活'];
 const FENCE = String.fromCharCode(96).repeat(3);
 const IMAGE_LIMIT_MB = 30;
+
+/** 代码块语言选择项：与 md.ts 的 hljs 别名表对应。标签用短名，工具栏才塞得进一行。 */
+const LANG_OPTIONS: { value: string; label: string }[] = [
+  { value: 'ts', label: 'ts' },
+  { value: 'js', label: 'js' },
+  { value: 'python', label: 'py' },
+  { value: 'go', label: 'go' },
+  { value: 'rust', label: 'rust' },
+  { value: 'java', label: 'java' },
+  { value: 'csharp', label: 'c#' },
+  { value: 'cpp', label: 'c++' },
+  { value: 'c', label: 'c' },
+  { value: 'php', label: 'php' },
+  { value: 'ruby', label: 'ruby' },
+  { value: 'swift', label: 'swift' },
+  { value: 'kotlin', label: 'kotlin' },
+  { value: 'html', label: 'html' },
+  { value: 'css', label: 'css' },
+  { value: 'json', label: 'json' },
+  { value: 'yaml', label: 'yaml' },
+  { value: 'sql', label: 'sql' },
+  { value: 'bash', label: 'bash' },
+  { value: 'markdown', label: 'md' },
+  { value: 'diff', label: 'diff' },
+  { value: 'plaintext', label: 'txt' },
+];
 
 type Mode = 'edit' | 'split' | 'preview';
 
@@ -143,6 +169,18 @@ export async function renderEditor(root: HTMLElement, ctx: ViewCtx): Promise<voi
             <button class="tb-btn" data-cmd="table" title="表格">${icon('table', 15)}</button>
             <button class="tb-btn" data-cmd="hr" title="分割线">—</button>
           </div>
+          <div class="tb-group">
+            <button class="tb-btn" id="btn-undo" title="撤销（Ctrl+Z）">${icon('undo', 15)}</button>
+            <button class="tb-btn" id="btn-redo" title="重做（Ctrl+Shift+Z）">${icon('redo', 15)}</button>
+          </div>
+          <div class="tb-group tb-lang">
+            <span class="tb-label">${icon('codeBlock', 14)}</span>
+            <select class="tb-select" id="cb-lang" title="插入代码块的语言（决定语法高亮）">
+              ${LANG_OPTIONS.map(
+                (l) => `<option value="${l.value}" ${l.value === 'ts' ? 'selected' : ''}>${l.label}</option>`,
+              ).join('')}
+            </select>
+          </div>
           <span class="tb-hint" id="tb-hint">Ctrl+V 直接粘贴截图</span>
         </div>
         <div class="wr-scroll" id="edit-scroll">
@@ -241,13 +279,15 @@ export async function renderEditor(root: HTMLElement, ctx: ViewCtx): Promise<voi
             ['Ctrl + E', '行内代码'],
             ['Ctrl + K', '插入链接'],
             ['Ctrl + 1 / 2 / 3', '一 / 二 / 三级标题'],
-            ['Ctrl + Shift + C', '代码块'],
+            ['Ctrl + Shift + C', '代码块（语言取工具栏下拉）'],
             ['Ctrl + Shift + 8 / 7', '无序 / 有序列表'],
             ['Ctrl + Shift + Q', '引用'],
             ['Ctrl + Shift + E / S / V', '编辑 / 分屏 / 预览'],
             ['Ctrl + S', '保存'],
+            ['Ctrl + Z / Ctrl + Shift + Z', '撤销 / 重做'],
             ['Tab / Shift + Tab', '整行缩进 / 反缩进'],
             ['Ctrl + V', '粘贴截图直接插图'],
+            ['F11', '全屏写作'],
             ['Ctrl + /', '打开本面板'],
           ]
             .map(([k, v]) => `<div class="k"><kbd>${k}</kbd><span>${v}</span></div>`)
@@ -338,6 +378,7 @@ export async function renderEditor(root: HTMLElement, ctx: ViewCtx): Promise<voi
       if (disposed) return;
       const src = content.value;
       preview.innerHTML = src.trim() ? renderMarkdown(src) : '<p class="muted">预览会显示在这里</p>';
+      highlightCodes(preview);
       const blocks = preview.querySelectorAll('h1,h2,h3,h4,p,li,pre,blockquote,table').length;
       pvMeta.textContent = `${blocks} 个段落`;
     };
@@ -546,7 +587,15 @@ export async function renderEditor(root: HTMLElement, ctx: ViewCtx): Promise<voi
     ul: () => prefixLines('- ', '列表项'),
     ol: () => prefixLines('1. ', '列表项'),
     task: () => prefixLines('- [ ] ', '待办事项'),
-    codeblock: () => insert(`\n${FENCE}\n// code\n${FENCE}\n`, FENCE.length + 2, FENCE.length + 9),
+    codeblock: () => {
+      // 围栏带语言标记，预览与文章页据此做语法高亮
+      const lang = q<HTMLSelectElement>('#cb-lang').value || 'ts';
+      const head = `${FENCE}${lang}`;
+      const open = `\n${head}\n`;
+      // 光标落在围栏内第一行，选中示例行方便直接覆盖
+      const body = lang === 'plaintext' ? '文本' : 'code';
+      insert(`${open}${body}\n${FENCE}\n`, open.length, open.length + body.length);
+    },
     hr: () => insert('\n---\n'),
     link: () => {
       const sel = content.value.slice(content.selectionStart, content.selectionEnd);
@@ -561,6 +610,20 @@ export async function renderEditor(root: HTMLElement, ctx: ViewCtx): Promise<voi
     e.preventDefault();
     commands[btn.dataset.cmd ?? '']?.();
   });
+
+  /* ---------- 撤销 / 重做 ---------- */
+  // 走浏览器原生命令，文本区的撤销栈才能与插入命令保持一致
+  const runHist = (cmd: string) => {
+    content.focus();
+    try {
+      document.execCommand(cmd, false);
+    } catch {
+      /* 某些环境不支持该命令，静默失败即可 */
+    }
+    refresh();
+  };
+  q('#btn-undo').addEventListener('click', () => runHist('undo'));
+  q('#btn-redo').addEventListener('click', () => runHist('redo'));
 
   /* ---------- 智能回车 / Tab 缩进 ---------- */
 
@@ -651,6 +714,9 @@ export async function renderEditor(root: HTMLElement, ctx: ViewCtx): Promise<voi
       } else if (key === 'v') {
         e.preventDefault();
         setMode('preview');
+      } else if (key === 'z') {
+        e.preventDefault();
+        runHist('redo');
       }
       return;
     }
@@ -927,6 +993,8 @@ export async function renderEditor(root: HTMLElement, ctx: ViewCtx): Promise<voi
   cursorInfo();
   paintOutline();
   paintPreview(true);
+  // 复制监听挂在预览容器上，只需绑一次；之后每次重绘由 highlightCodes 补高亮
+  bindCodeHl(preview);
   setMode(mode);
 
   // 标题里回车直接跳到正文

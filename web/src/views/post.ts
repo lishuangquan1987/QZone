@@ -1,6 +1,6 @@
 import { api, type PostView } from '../api';
 import { catHue, commentsHTML } from '../components';
-import { renderMarkdown } from '../md';
+import { bindCodeHl, renderMarkdown } from '../md';
 import { avatarHTML, bindLightbox, confirmDialog, esc, fullTime, icon, toast } from '../ui';
 import type { ViewCtx } from '../types';
 
@@ -73,6 +73,7 @@ export async function renderPost(root: HTMLElement, ctx: ViewCtx): Promise<void>
   </div>`;
 
   bindLightbox(root);
+  bindCodeHl(root);
 
   const likeBtn = root.querySelector<HTMLElement>('#like-btn')!;
   likeBtn.addEventListener('click', async () => {

@@ -223,3 +223,18 @@ GitHub Pages 用的 `web/src/demo.ts` 也改成同一套游标（`base64(pinned|
 - `tools/verify_fixes.py`：31 项针对性回归，逐条覆盖 F1~F12
 - `tools/testdata/sample.gif`：Go 生成的合法 GIF 夹具（手写 LZW 码流会造出解码器读不了的残帧，导致「缩略图没生效」的假失败）
 - `tools/smoke.py` 修正：入口资源名动态解析、游标改用服务端下发的 `nextBefore`、分页页数上限放开
+
+### F15（用户反馈）写作编辑器：占满整屏 + 代码语法高亮
+
+| 项 | 问题 | 处理 |
+| --- | --- | --- |
+| F15-1 | 写作页高度写死 `calc(100dvh - 67px)` 给站顶栏让位，编辑器只占 `100dvh - 67px`，页面上仍压着站点导航与页脚 | `body.writer-mode` 下把 `.site-head` / `.mobile-tabs` / `.site-foot` / `.bgm` 全部让位，`.wr` 直接 `height: 100dvh`；删掉移动端补偿用的 `--wr-tabs: 67px` |
+| F15-2 | 代码块无语法高亮 | 引入 `highlight.js`，`md.ts` 自定义 marked renderer 的 `code` 输出带 `data-lang` 的代码块；真正高亮拆到独立分包 `hl.ts`，按需加载（不含代码的文章不多付 52KB gzip） |
+| F15-3 | 代码块里的 `<` 被二次转义成字面量 `&amp;lt;`，写 HTML / 泛型 / 比较运算的代码全废 | 不再全文预转义 `&` / `<`；改为自定义 renderer 把 marked 的 `html` token 降级成文本。注入面同样堵住，代码块保持原样 |
+| F15-4 | 工具栏在 1440 宽度下换行，第二排只剩一个孤零零的控件 | 工具栏改 `flex-wrap: nowrap` + 横向滚动，分组加竖线分隔，控件收到 28px；语言选择改短标签下拉 |
+| F15-5 | 无撤销 / 重做入口 | 工具栏加撤销 / 重做按钮（走浏览器原生命令，与插入命令共用同一撤销栈），补 `Ctrl+Shift+Z` 快捷键 |
+
+代码块样式：语言角标 + 复制按钮 + 明暗两套令牌色（浅色外观下代码块仍是深底，令牌色按深底取）。
+复制优先用 `navigator.clipboard`；内网 IP 走 http 时该 API 会被浏览器拒，回退到 textarea + `execCommand('copy')`。
+
+回归：`go vet` / `go test` 全过；`smoke.py` 69/69、`verify_fixes.py` 31/31、`ui7b.cjs` 18/18、视觉 78 张截图 0 异常。

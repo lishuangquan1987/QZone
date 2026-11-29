@@ -32,6 +32,20 @@
   --code-ink: #9a4a3f;
   --pre-bg: #1d2026;
   --pre-ink: #e6e3dc;
+  /* 代码块顶栏与语法高亮令牌色（浅色外观下代码块仍是深底，令牌色按深底取） */
+  --cb-bar: #24282f;
+  --cb-line: rgba(255, 255, 255, 0.1);
+  --cb-bar-ink: #8c94a3;
+  --cb-bar-ink-on: #e6e3dc;
+  --hl-comment: #7d8590;
+  --hl-keyword: #c49ad4;
+  --hl-string: #a8c883;
+  --hl-number: #e0a878;
+  --hl-title: #e6e3dc;
+  --hl-func: #85b8e0;
+  --hl-class: #e8cf8a;
+  --hl-attr: #7fc7c0;
+  --hl-literal: #d8a0b0;
   --danger: #a4453c;
   --ok: #3f7a5f;
 
@@ -79,6 +93,18 @@ html[data-appearance='dark'] {
   --code-ink: #dda191;
   --pre-bg: #0d0e0f;
   --pre-ink: #d6d1c5;
+  /* 深色下代码块底色更黑，令牌色相应提亮一档 */
+  --cb-bar: #16181a;
+  --cb-bar-ink: #7b8390;
+  --cb-bar-ink-on: #d6d1c5;
+  --hl-comment: #6b7480;
+  --hl-keyword: #cfa6de;
+  --hl-string: #b4d492;
+  --hl-number: #efb488;
+  --hl-func: #8ec2ec;
+  --hl-class: #f0d795;
+  --hl-attr: #8ad3cc;
+  --hl-literal: #e0a8b8;
   --danger: #c26054;
   --ok: #6fae8b;
 
@@ -94,7 +120,7 @@ html[data-appearance='dark'] .feature-cover img,
 html[data-appearance='dark'] .article-cover img,
 html[data-appearance='dark'] .post-row-thumb img { filter: brightness(0.9) saturate(0.96); }
 html[data-appearance='dark'] .album-cover img { filter: brightness(0.92) saturate(0.98); }
-html[data-appearance='dark'] .markdown pre { border: 1px solid var(--line); }
+html[data-appearance='dark'] .markdown .cb { border: 1px solid var(--line); }
 html[data-appearance='dark'] .markdown th { background: var(--sunken); }
 html[data-appearance='dark'] .markdown blockquote { border-left-color: var(--line); color: var(--ink-2); }
 
@@ -379,8 +405,52 @@ textarea.input { resize: vertical; line-height: 1.8; }
 .markdown blockquote p:last-child { margin-bottom: 0; }
 .markdown img { border-radius: 10px; margin: 1.4em 0; box-shadow: var(--shadow); cursor: zoom-in; }
 .markdown code { font-family: var(--mono); font-size: 0.88em; background: var(--code-bg); padding: 2px 6px; border-radius: 6px; color: var(--code-ink); }
-.markdown pre { margin: 1.5em 0; padding: 16px 18px; background: var(--pre-bg); border-radius: 10px; overflow-x: auto; line-height: 1.65; }
+.markdown pre { margin: 0; padding: 16px 18px; background: var(--pre-bg); border-radius: 0 0 10px 10px; overflow-x: auto; line-height: 1.65; }
 .markdown pre code { background: none; color: var(--pre-ink); padding: 0; font-size: 13px; }
+
+/* ---------- 代码块：语言角标 + 复制 + 语法高亮 ---------- */
+.cb {
+  margin: 1.5em 0;
+  background: var(--pre-bg);
+  border-radius: 10px;
+  overflow: hidden;
+  box-shadow: var(--shadow-sm);
+}
+.cb-head {
+  display: flex; align-items: center; justify-content: space-between;
+  height: 32px; padding: 0 10px 0 14px;
+  background: var(--cb-bar);
+  border-bottom: 1px solid var(--cb-line);
+}
+.cb-lang {
+  font-family: var(--mono); font-size: 11px; letter-spacing: 0.08em;
+  color: var(--cb-bar-ink); text-transform: lowercase;
+}
+.cb-copy {
+  height: 22px; padding: 0 10px;
+  border: 1px solid var(--cb-line); border-radius: 6px; background: transparent;
+  color: var(--cb-bar-ink); font-size: 11.5px;
+  transition: color 0.16s, border-color 0.16s, background 0.16s;
+}
+.cb-copy:hover { color: var(--cb-bar-ink-on); border-color: var(--cb-bar-ink); background: rgba(255, 255, 255, 0.06); }
+.cb-copy.ok { color: var(--ok); border-color: var(--ok); }
+.cb-copy.ok:hover { background: color-mix(in srgb, var(--ok) 18%, transparent); }
+
+/* hljs 令牌色：暖色系与站点配色同源，明暗两套各自赋值 */
+.cb .hljs { color: var(--pre-ink); }
+.hljs-comment { color: var(--hl-comment); font-style: italic; }
+.hljs-keyword { color: var(--hl-keyword); font-weight: 600; }
+.hljs-string { color: var(--hl-string); }
+.hljs-number { color: var(--hl-number); }
+.hljs-title { color: var(--hl-title); }
+.hljs-title.function_ { color: var(--hl-func); }
+.hljs-title.class_ { color: var(--hl-class); }
+.hljs-attr, .hljs-built_in { color: var(--hl-attr); }
+.hljs-literal, .hljs-subst { color: var(--hl-literal); }
+.hljs-params { color: var(--muted); }
+
+/* 预览里点代码块不跳转，只作为可读内容 */
+.md-preview .cb { cursor: default; }
 .markdown table { width: 100%; border-collapse: collapse; margin: 1.4em 0; font-size: 14px; }
 .markdown th, .markdown td { border: 1px solid var(--line); padding: 9px 12px; text-align: left; }
 .markdown th { background: var(--line-soft); font-weight: 600; }
@@ -939,7 +1009,11 @@ textarea.input { resize: vertical; line-height: 1.8; }
    写作工作台：整页铺满、可拖拽分屏、大纲抽屉
    ========================================================= */
 
-body.writer-mode { overflow: hidden; }
+/* 写作台独占整屏：站顶栏、页脚、移动底栏、背景音乐全部让位，
+   把 100dvh 完整交给正文与预览。 */
+body.writer-mode { overflow: hidden; padding-bottom: 0; }
+body.writer-mode .site-head { display: none; }
+body.writer-mode .mobile-tabs { display: none; }
 body.writer-mode .site-foot { display: none; }
 body.writer-mode .bgm { display: none; }
 body.writer-mode .toast { bottom: 52px; }
@@ -949,16 +1023,14 @@ body.wr-resizing .wr-input { pointer-events: none; }
 .wr {
   --wr-bar: 54px;
   --wr-status: 34px;
-  --wr-tabs: 0px;
   display: flex;
   flex-direction: column;
-  /* 页头 66 + 1px 描边 */
-  height: calc(100dvh - 67px - var(--wr-tabs));
+  height: 100dvh;
   background: var(--card);
-  border-top: 1px solid var(--line);
   position: relative;
   overflow: hidden;
 }
+/* 原生全屏时再让掉一截，给系统绘制留白 */
 .wr:fullscreen { height: 100dvh; }
 
 /* ---------- 顶部条 ---------- */
@@ -1046,20 +1118,39 @@ body.wr-resizing .wr-input { pointer-events: none; }
 /* ---------- 工具栏 ---------- */
 .wr-toolbar {
   flex: none;
-  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  display: flex; align-items: center; gap: 8px;
+  /* 一行装不下就横向滚，不换行——换行会把编辑区顶下去 */
+  flex-wrap: nowrap; overflow-x: auto;
   padding: 7px 14px;
   border-bottom: 1px solid var(--line-soft);
   background: var(--card);
+  scrollbar-width: none;
 }
-.tb-group { display: flex; align-items: center; gap: 1px; padding-right: 9px; border-right: 1px solid var(--line); }
+.wr-toolbar::-webkit-scrollbar { display: none; }
+.tb-group {
+  flex: none; display: flex; align-items: center; gap: 1px;
+  padding-right: 8px; border-right: 1px solid var(--line);
+}
 .tb-group:last-of-type { border-right: 0; padding-right: 0; }
 .tb-btn {
-  min-width: 30px; height: 30px; padding: 0 7px;
+  min-width: 28px; height: 28px; padding: 0 6px;
   display: inline-flex; align-items: center; justify-content: center;
   border: 0; border-radius: 7px; background: none; color: var(--ink-2); font-size: 12.5px;
 }
 .tb-btn:hover { background: var(--accent-soft); color: var(--accent-ink); }
-.tb-hint { margin-left: auto; font-size: 11.5px; color: var(--faint); white-space: nowrap; }
+.tb-btn:active { transform: translateY(1px); }
+.tb-hint { margin-left: auto; padding-left: 8px; font-size: 11.5px; color: var(--faint); white-space: nowrap; }
+
+/* 代码块语言选择：嵌在工具栏里，外观贴近按钮而非表单控件 */
+.tb-lang { display: flex; align-items: center; gap: 5px; }
+.tb-label { display: inline-flex; align-items: center; color: var(--muted); }
+.tb-select {
+  height: 26px; padding: 0 4px;
+  border: 1px solid var(--line); border-radius: 7px;
+  background: var(--surface); color: var(--ink-2);
+  font-family: var(--mono); font-size: 11.5px; outline: none;
+}
+.tb-select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 
 /* ---------- 分屏拖拽 ---------- */
 .wr-splitter {
@@ -1169,7 +1260,6 @@ body.wr-resizing .wr-input { pointer-events: none; }
 
 /* ---------- 写作页响应式 ---------- */
 @media (max-width: 1000px) {
-  .wr { --wr-tabs: 67px; }
   .wr-body[data-mode='split'] {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr) 5px minmax(0, 1fr);
@@ -1190,10 +1280,6 @@ body.wr-resizing .wr-input { pointer-events: none; }
   .wr-modes { display: none; }
   .wr-only-mobile { display: inline-flex; }
   #btn-outline, #btn-full, #btn-help { display: none; }
-  .wr-toolbar { flex-wrap: nowrap; overflow-x: auto; padding: 6px 10px; scrollbar-width: none; }
-  .wr-toolbar::-webkit-scrollbar { display: none; }
-  .tb-group { flex: none; }
-  .tb-hint { display: none; }
   .wr-input { padding: 18px 16px 100px; font-size: 14px; }
   .wr-status { padding: 0 12px; gap: 6px; }
   .wr-hint { display: none; }

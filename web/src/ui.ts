@@ -91,6 +91,8 @@ const ICONS: Record<string, string> = {
   expand: '<path d="M9 4.5H4.5V9M15 4.5h4.5V9M15 19.5h4.5V15M9 19.5H4.5V15"/>',
   compress: '<path d="M4.5 9H9V4.5M19.5 9H15V4.5M19.5 15H15v4.5M4.5 15H9v4.5"/>',
   outline: '<path d="M4 6h16M4 12h10.5M4 18h7"/>',
+  undo: '<path d="M8 7.5L4 11.5l4 4"/><path d="M4 11.5h9.5a5 5 0 0 1 0 10H9"/>',
+  redo: '<path d="M16 7.5l4 4-4 4"/><path d="M20 11.5h-9.5a5 5 0 0 0 0 10H15"/>',
 };
 
 export function icon(name: string, size = 16): string {
