@@ -2,12 +2,14 @@ package api
 
 import (
 	"testing"
+
+	dbpkg "qzone/internal/db"
 )
 
 // 回归：游标必须是可往返的不透明串。
 func TestCursorRoundTrip(t *testing.T) {
 	cases := []cursor{
-		{Pinned: 1, Views: 0, ID: 1},
+		{Pinned: 1, Views: 0, Nano: 0, ID: 1},
 		{Pinned: 0, Views: 1234, ID: 999999},
 		{Pinned: 0, Views: 0, ID: 42},
 	}
@@ -22,7 +24,25 @@ func TestCursorRoundTrip(t *testing.T) {
 	}
 }
 
+// 纳秒必须无损往返：游标经 base64 + 字符串拼接后，时间精度不能丢。
+// 这是翻页正确性的根基——精度一断，同一纳秒内的记录会被整组跳过。
+func TestCursorPreservesNano(t *testing.T) {
+	for _, n := range []int64{
+		1795926675775971000, 1, 0, -1, 922337203685477000,
+	} {
+		c := cursor{Nano: n, ID: 7}
+		got := parsePageCursor(c.encode())
+		if got == nil {
+			t.Fatalf("纳秒 %d 编码后解析失败", n)
+		}
+		if got.Nano != n {
+			t.Fatalf("纳秒往返丢精度: got %d want %d", got.Nano, n)
+		}
+	}
+}
+
 // 旧格式（裸 RFC3339 时间）与新格式不兼容，必须安全回退成第一页，
+// 旧格式（3 段游标）与新格式不兼容，必须安全回退成第一页，
 // 不能把「格式不认识」当成「翻到了某处」。
 func TestCursorRejectsGarbage(t *testing.T) {
 	for _, raw := range []string{"", "2026-11-29T07:36:12+08:00", "!!!", "MXwyfDM=", "MHwwfDA="} {
@@ -119,8 +139,10 @@ func TestSafeAssetURLRejectsUncleanMedia(t *testing.T) {
 func TestSearchPredicateEscapesWildcards(t *testing.T) {
 	// 只验证谓词能构造出来且不 panic；真正的转义由 ent 的 ContainsFold 负责，
 	// 端到端行为在 tools/verify_fixes.py 里覆盖（搜 "%" 应返回 0 条）。
+	// 用 SQLite 的实现（默认库）构造谓词。
+	srv := &Server{searchIndex: dbpkg.NewSearchIndex(dbpkg.SQLite)}
 	for _, kw := range []string{"%", "_", "a_b", "100%", `"`, "记录"} {
-		if p := searchPredicate(kw); p == nil {
+		if p := srv.searchPredicate(kw); p == nil {
 			t.Fatalf("关键词 %q 应能构造谓词", kw)
 		}
 	}

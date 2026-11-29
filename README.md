@@ -17,7 +17,7 @@
 | --- | --- | --- |
 | HTTP | Go 1.22+ `net/http` | 标准库路由，无 Web 框架 |
 | ORM | [ent](https://entgo.io) v0.14 | schema 即代码，`go run entgo.io/ent/cmd/ent generate ./ent/schema` |
-| 数据库 | SQLite（`modernc.org/sqlite`） | **纯 Go 实现，无需 cgo**，可静态编译 / 交叉编译 |
+| 数据库 | SQLite（默认）/ MySQL / PostgreSQL | ent 生成各方言 DDL，默认 `modernc.org/sqlite` 纯 Go 无需 cgo |
 | 鉴权 | bcrypt + 会话表 | HttpOnly Cookie，30 天有效期 |
 | 前端 | Vite + TypeScript | 无框架，手写渲染与样式 |
 | Markdown | marked | 渲染前先转义 HTML，避免注入 |
@@ -45,11 +45,45 @@ go build -o qzone.exe .
 | 参数 | 默认 | 说明 |
 | --- | --- | --- |
 | `-addr` | `:8080` | 监听地址 |
-| `-data` | `data` | 数据库与上传目录 |
+| `-data` | `data` | 数据与上传目录（SQLite 下数据库文件也放这里） |
+| `-db` | `sqlite` | 数据库种类：`sqlite` / `mysql` / `postgres` |
+| `-dsn` | 空 | MySQL / PostgreSQL 连接串；SQLite 忽略此项 |
 | `-max-image` | 30 | 单张图片上限（MB） |
 | `-max-audio` | 50 | 单段音频上限（MB） |
 | `-trust-proxy` | false | 采信 `X-Forwarded-For`，仅在可信反代后面打开 |
-| `-backup-to` | 空 | 备份到指定文件后退出 |
+| `-backup-to` | 空 | 备份到指定文件后退出（仅 SQLite） |
+
+### 换数据库
+
+业务代码与 ent 都不关心底层是哪个库：查询一律走 ent 表达，由 dialect 翻成
+各自方言。所以换库只需改启动参数，不改任何业务代码：
+
+```bash
+# SQLite（默认，单文件零运维）
+./qzone -data /data
+
+# MySQL
+./qzone -db mysql -dsn 'user:pass@tcp(127.0.0.1:3306)/qzone?parseTime=true'
+
+# PostgreSQL
+./qzone -db postgres -dsn 'postgres://user:pass@127.0.0.1:5432/qzone'
+```
+
+建表迁移由 ent 自动出对应方言的 DDL，无需手写。
+
+**各库支持程度**（这一点必须说清，不要按「参数能传就算支持」理解）：
+
+| 库 | 建表与读写 | 全文检索索引 |
+| --- | --- | --- |
+| SQLite | 完整，已在跑 | 完整（FTS5 trigram，中文任意子串） |
+| MySQL | 完整（ent 生成 DDL） | **待启用**，搜索暂走 LIKE |
+| PostgreSQL | 完整（ent 生成 DDL） | **待启用**，搜索暂走 LIKE |
+
+「待启用」的含义：功能是对的，只是搜索不走索引、大库上会慢。没启用的原因
+是本机没有这两个库的环境可验证，全文索引的 DDL 细节（n-gram 分词器、
+算符转义、词法语义）都需要在真库上反复校准——写一份没验证过的 DDL 比
+明确标注「待补」更糟。补全步骤写在 `internal/db/search.go` 的注释里。
+
 
 打开 <http://localhost:8080>。
 
@@ -117,11 +151,12 @@ docker run -d -p 8080:8080 -v $PWD/data:/data ghcr.io/lishuangquan1987/qzone:lat
 
 ```
 .
-├── main.go                  # 启动：打开 SQLite、迁移、播种、托管前端
+├── main.go                  # 启动：打开数据库、迁移、播种、托管前端
 ├── ent/                     # ent 生成的实体代码
 │   └── schema/              # 数据模型定义（User / Post / Album / Photo …）
 ├── internal/
-│   ├── db/db.go             # modernc SQLite 连接 + ent 驱动 + 自动迁移
+│   ├── db/db.go             # 多数据库连接（sqlite / mysql / postgres）+ 自动迁移
+│   ├── db/search.go         # 全文索引的方言适配层（SearchIndex 接口）
 │   ├── media/media.go       # 示例素材（SVG）与环境音（WAV）生成
 │   ├── seed/seed.go         # 首次启动写入示例空间
 │   └── api/                 # 路由与处理器
@@ -326,7 +361,7 @@ node tools/e2e.cjs
 
 > 完整的评审与待办见 [REVIEW.md](REVIEW.md)。P0/P1 已全部处理：索引、查询 N+1、`/media/` 越权、SVG XSS、伪造上传、限速绕过、时区日界、浏览量写放大都已修，剩余为 P2 产品向项。
 
-- SQLite 单写者：连接池限制为 1，适合单机；多实例部署需换 PostgreSQL（ent 支持，改驱动即可）。CPU 密集的查询已经通过索引与批量聚合压下去了，但同一时刻仍只有一个写事务。
+- SQLite 单写者：WAL 模式下多读单写，适合单机；多实例部署可换 MySQL / PostgreSQL——业务代码已全部走 ent，改 `-db` 与 `-dsn` 即可，无需改代码。但这两个库的全文检索索引尚未启用（见上文「各库支持程度」），搜索会走 LIKE，大库上要留意。
 - 没有实时推送，消息需刷新页面获取。
 - 没有富文本粘贴（粘贴的是图片，不是 Word/网页样式）、没有多端实时协作。
 - 草稿只存在浏览器 localStorage，换设备不同步。

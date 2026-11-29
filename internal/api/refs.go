@@ -8,9 +8,14 @@ import (
 	"strconv"
 	"strings"
 
+	entsql "entgo.io/ent/dialect/sql"
+	sqljson "entgo.io/ent/dialect/sql/sqljson"
+
 	"qzone/ent"
 	"qzone/ent/album"
 	"qzone/ent/photo"
+	"qzone/ent/post"
+	"qzone/ent/predicate"
 	"qzone/ent/user"
 )
 
@@ -91,6 +96,30 @@ func (s *Server) maybeRemoveMedia(ctx context.Context, urls []string) {
 	}
 }
 
+// postMediaReferenced 选出「cover 等于该 url，或 images 数组含该 url」的文章。
+//
+// images 是 JSON 数组。之前这里手写 `instr(CAST(images AS TEXT), ?)`，
+// 那是 SQLite 专有函数：换 MySQL 得改 `INSTR(CAST(... AS CHAR))`、换
+// Postgres 又得改 `POSITION`，而且把数组当纯文本匹配，别的列撞上子串还会误判。
+// 现在走 ent 的 sqljson.ValueContains——它按方言各出各的写法
+// （SQLite JSON_EACH / MySQL JSON_CONTAINS / Postgres @>），语义是
+// 「数组里含这个元素」而不是「文本里含这段子串」，不需要引号兜子串撞车。
+func postMediaReferenced(url string) predicate.Post {
+	return predicate.Post(func(s *entsql.Selector) {
+		s.Where(sqljson.ValueContains(post.FieldImages, url))
+	})
+}
+
+// postsReferencingMedia 是「封面命中 或 配图命中」的并集。
+func postsReferencingMedia(url string) predicate.Post {
+	return predicate.Post(func(s *entsql.Selector) {
+		s.Where(entsql.Or(
+			entsql.EQ(post.FieldCover, url),
+			sqljson.ValueContains(post.FieldImages, url),
+		))
+	})
+}
+
 // stillReferenced 检查 url 是否还被数据库引用（不含调用者自己）。
 // 查询出错时返回 true——宁可多留文件，不冒破图的风险。
 func (s *Server) stillReferenced(ctx context.Context, url string) bool {
@@ -102,15 +131,8 @@ func (s *Server) stillReferenced(ctx context.Context, url string) bool {
 	if n, err := s.db.Album.Query().Where(album.CoverEQ(url)).Count(ctx); err != nil || n > 0 {
 		return err != nil || n > 0
 	}
-	// 3) 还被任何人的文章引用（封面或配图）。images 是 JSON 数组，
-	//    用 ["url"] 这种带引号的形式匹配，避免「子串撞车」。
-	needle := `"` + url + `"`
-	var n int
-	err := s.sqlDB.QueryRowContext(ctx,
-		`SELECT COUNT(*) FROM posts
-		  WHERE cover = ? OR instr(CAST(images AS TEXT), ?) > 0`,
-		url, needle).Scan(&n)
-	if err != nil || n > 0 {
+	// 3) 还被任何人的文章引用（封面或配图）
+	if n, err := s.db.Post.Query().Where(postsReferencingMedia(url)).Count(ctx); err != nil || n > 0 {
 		return err != nil || n > 0
 	}
 	// 4) 还被任何人用作头像 / 封面 / 背景音乐
@@ -128,12 +150,10 @@ func (s *Server) stillReferenced(ctx context.Context, url string) bool {
 // 文章插图上传后并不强制入相册，如果可见性判定只认相册/资料，作者写进正文
 // 的图对访客就永远是 403——文件在、图不显示，和破图没区别。
 func (s *Server) postReferencesMedia(ctx context.Context, url string, viewer int) bool {
-	var one int
-	err := s.sqlDB.QueryRowContext(ctx,
-		`SELECT 1 FROM posts
-		  WHERE (cover = ? OR instr(CAST(images AS TEXT), ?) > 0)
-		    AND (visibility <> 'private' OR author_id = ?)
-		  LIMIT 1`,
-		url, `"`+url+`"`, viewer).Scan(&one)
-	return err == nil && one == 1
+	// 谓词与 stillReferenced 共用，可见性条件叠上去即可
+	q := s.db.Post.Query().Where(postsReferencingMedia(url), post.Or(
+		post.VisibilityNEQ("private"), post.AuthorIDEQ(viewer),
+	))
+	n, err := q.Count(ctx)
+	return err == nil && n > 0
 }

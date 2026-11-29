@@ -6,7 +6,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"unicode/utf8"
+	"time"
 
 	entsql "entgo.io/ent/dialect/sql"
 	predicate "qzone/ent/predicate"
@@ -20,19 +20,19 @@ import (
 
 const defaultCover = ""
 
-// searchPredicate 搜索谓词：≥3 个字符走 FTS5 trigram 索引，更短的词
-// trigram 覆盖不到，回退 LIKE。MATCH 的词按短语语义匹配子串，
-// 内部双引号按 FTS5 规则转义成两个双引号，防注入由参数化 + 转义兜底。
+// searchPredicate 搜索谓词：≥3 个字符走全文索引，更短的词索引覆盖不到，
+// 回退 LIKE。
 //
-// FTS 索引只收了 title/content；摘要与分类不参与 trigram（摘要由正文派生，
-// 分类是短标签），这里用 LIKE 补上，避免「正文里没有、摘要里有」的词搜不到。
-func searchPredicate(kw string) predicate.Post {
-	if utf8.RuneCountInString(kw) >= 3 {
-		phrase := strings.ReplaceAll(kw, `"`, `""`)
+// 索引那部分走 db.SearchIndex 接口——三种库的索引是各自的库级对象
+// （SQLite 虚拟表、MySQL FULTTEXT、Postgres tsvector），语法完全不同，
+// 这里不掺任何方言字面量。接口说「这个词用不上索引」时回退到 LIKE 分支。
+//
+// FTS 只收了 title/content；摘要与分类不参与索引（摘要由正文派生，
+// 分类是短标签），用 LIKE 补上，避免「正文里没有、摘要里有」的词搜不到。
+func (s *Server) searchPredicate(kw string) predicate.Post {
+	if idx, ok := s.searchIndex.Predicate(kw); ok {
 		fts := func(s *entsql.Selector) {
-			s.Where(entsql.ExprP(
-				`id IN (SELECT rowid FROM posts_fts WHERE posts_fts MATCH ?)`,
-				`"`+phrase+`"`))
+			s.Where(idx)
 		}
 		// 摘要与分类走 ContainsFold：它内部会转义 LIKE 通配符，
 		// 直接拼 `%kw%` 会让用户输入的 % / _ 变成通配符（搜 "%" 命中全站）。
@@ -82,7 +82,7 @@ func (s *Server) listPosts(w http.ResponseWriter, r *http.Request, me *ent.User)
 		query = query.Where(post.VisibilityEQ("public"))
 	}
 	if kw := strings.TrimSpace(q.Get("q")); kw != "" {
-		query = query.Where(searchPredicate(kw))
+		query = query.Where(s.searchPredicate(kw))
 	}
 	if cat := strings.TrimSpace(q.Get("category")); cat != "" && cat != "全部" {
 		query = query.Where(post.CategoryEQ(cat))
@@ -125,7 +125,8 @@ func (s *Server) listPosts(w http.ResponseWriter, r *http.Request, me *ent.User)
 	if hasMore && len(rows) > 0 {
 		last := rows[len(rows)-1]
 		resp["nextBefore"] = cursor{
-			Pinned: boolToInt(last.Pinned), Views: last.Views, ID: last.ID,
+			Pinned: boolToInt(last.Pinned), Views: last.Views,
+			Nano: last.CreatedAt.UnixNano(), ID: last.ID,
 		}.encode()
 	}
 	resp["hasMore"] = hasMore
@@ -134,17 +135,15 @@ func (s *Server) listPosts(w http.ResponseWriter, r *http.Request, me *ent.User)
 
 // postAfterCursor 生成「排序键元组严格小于游标」的条件。
 //
-// 时间不在 Go 侧格式化：直接让 SQLite 取游标那行的 created_at 原文来比，
-// 避免「纳秒/时区/单调时钟后缀」三种格式对不上导致的漏数据。
+// 时间用游标携带的纳秒值重建，走 ent 的 CompositeLT 表达元组比较：
+// 它按方言各出各的标准写法，不再依赖子查询取原值那种 SQLite 特化做法。
 // 排序键是 (pinned, created_at, id) 或 (views, created_at, id)，
 // 所以条件是「首字段更小」或「首字段相等且时间元组更小」。
 func postAfterCursor(c *cursor, popular bool) predicate.Post {
-	timeTuple := func(s *entsql.Selector) {
-		s.Where(entsql.ExprP(
-			`(posts.created_at < (SELECT created_at FROM posts WHERE id = ?)
-			  OR (posts.created_at = (SELECT created_at FROM posts WHERE id = ?) AND posts.id < ?))`,
-			c.ID, c.ID, c.ID))
-	}
+	// (created_at, id) 元组严格小于游标——后两级 tiebreak
+	timeTuple := predicate.Post(func(s *entsql.Selector) {
+		s.Where(entsql.CompositeLT([]string{"created_at", "id"}, time.Unix(0, c.Nano), c.ID))
+	})
 	if popular {
 		return post.And(
 			post.Or(

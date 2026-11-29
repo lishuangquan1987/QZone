@@ -23,16 +23,18 @@ import (
 	"qzone/ent/photo"
 	"qzone/ent/session"
 	"qzone/ent/user"
+	dbpkg "qzone/internal/db"
 )
 
 // Server 承载数据库客户端、上传目录与前端静态资源。
 type Server struct {
-	db       *ent.Client
-	sqlDB    *sql.DB // statsFor 等手写聚合 SQL 用；ent 只做结构化查询
-	uploads  string
-	webFS    fs.FS
-	web      http.Handler
-	webIndex []byte
+	db          *ent.Client
+	sqlDB       *sql.DB           // 底层句柄：备份、自检、以及 ent 表达不了的库级操作
+	searchIndex dbpkg.SearchIndex // 全文索引的方言适配层，见 internal/db/search.go
+	uploads     string
+	webFS       fs.FS
+	web         http.Handler
+	webIndex    []byte
 	// precompressed 是启动时对 embed 静态资源预压好的 gzip 产物（key = 请求路径）。
 	// 之前每个请求实时压 156KB 的 JS，qps 只有其它静态资源的 1/6。
 	precompressed map[string][]byte
@@ -53,7 +55,7 @@ type Options struct {
 
 const sessionCookie = "qz_session"
 
-func New(db *ent.Client, sqlDB *sql.DB, uploads string, webFS fs.FS, opt Options) *Server {
+func New(client *ent.Client, sqlDB *sql.DB, kind dbpkg.Kind, uploads string, webFS fs.FS, opt Options) *Server {
 	if opt.MaxImage <= 0 {
 		opt.MaxImage = 30 << 20
 	}
@@ -61,7 +63,8 @@ func New(db *ent.Client, sqlDB *sql.DB, uploads string, webFS fs.FS, opt Options
 		opt.MaxAudio = 50 << 20
 	}
 	s := &Server{
-		db: db, sqlDB: sqlDB, uploads: uploads, webFS: webFS,
+		db: client, sqlDB: sqlDB, searchIndex: dbpkg.NewSearchIndex(kind),
+		uploads: uploads, webFS: webFS,
 		maxImage: opt.MaxImage, maxAudio: opt.MaxAudio, trustProxy: opt.TrustProxy,
 		views: newViewCounter(),
 	}

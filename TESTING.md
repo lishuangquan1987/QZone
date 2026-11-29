@@ -238,3 +238,41 @@ GitHub Pages 用的 `web/src/demo.ts` 也改成同一套游标（`base64(pinned|
 复制优先用 `navigator.clipboard`；内网 IP 走 http 时该 API 会被浏览器拒，回退到 textarea + `execCommand('copy')`。
 
 回归：`go vet` / `go test` 全过；`smoke.py` 69/69、`verify_fixes.py` 31/31、`ui7b.cjs` 18/18、视觉 78 张截图 0 异常。
+
+### 多数据库改造（F16）
+
+把「支持多数据库」从口头说法落成代码。核心认识：**手写 SQL 才是多库的真正障碍**，
+而项目里那 4 处手写 SQL 全部能用 ent 原生表达替掉。
+
+| 项 | 原手写 SQL | 替成 ent 表达 | 验证 |
+| --- | --- | --- | --- |
+| F16-1 | `refs.go`：`instr(CAST(images AS TEXT), ?)` ×2 | `sqljson.ValueContains` | 方言语义由 ent 保证：SQLite `JSON_EACH` / MySQL `JSON_CONTAINS` / Postgres `@>`；实测命中/未命中正确 |
+| F16-2 | `cursor.go`：子查询取 created_at 原文比较 | `CompositeLT` + 游标携纳秒 | 三方言产出标准 SQL；实测翻页正确（12 篇同秒写入 0 丢 0 重、置顶仅出现 1 次） |
+| F16-3 | `users.go`：5 个 `COUNT(*)` 合并查询 | 保留合并（性能），改由 ent 构造 | 与手写结果逐项对上 |
+
+关键实测发现：SQLite 里 `created_at` 存为文本，但 **ent 扫描回来是完整纳秒的
+`time.Time`**（`UnixNano` 无损往返、`Equal` 为 true）。这推翻了原代码「必须让
+SQL 取原值互比」的前提——直接把纳秒放进游标即可，那段复杂注释与子查询一并删掉。
+
+架构改动：
+- `internal/db/db.go`：`Open(Config)` 支持 sqlite / mysql / postgres，驱动名与
+  ent 方言名分开映射（驱动 `sqlite` vs 方言 `sqlite3`，混用会启动失败）
+- `internal/db/search.go`：新增 `SearchIndex` 接口，全文索引按方言适配
+- `main.go`：新增 `-db` / `-dsn` 参数
+
+各库支持程度（重要，不要按「参数能传」理解）：
+
+| 库 | 建表与读写 | 全文索引 |
+| --- | --- | --- |
+| SQLite | 完整，在跑 | 完整（FTS5 trigram 中文任意子串） |
+| MySQL / Postgres | 完整（ent 生成 DDL） | 待启用，搜索走 LIKE |
+
+MySQL / Postgres 的索引 DDL 未给出：本机无这两个库、也无 Docker 可验证，
+写一份没人验证过的 DDL 比明确标注待补更糟。
+
+回归：`go vet` / `go test` 全过；`smoke.py` 69/69、`verify_fixes.py` 31/31、
+`ui7b.cjs` 18/18、视觉 78 张 0 异常；另新增两个脚本：
+- `tools/page_regress.py`（6 项）：翻页不丢不重、置顶不重复、total 不递减，
+  覆盖文章 / 留言 / 消息 / 访客四处游标
+- `tools/search_regress.py`（9 项）：中文任意子串（标记词在首/中/末位都命中）、
+  两字回退、通配符 `%` `_` 不透传、两搜索入口一致

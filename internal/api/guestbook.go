@@ -39,7 +39,7 @@ func (s *Server) listGuestbook(w http.ResponseWriter, r *http.Request, me *ent.U
 		Order(ent.Desc(guestbook.FieldCreatedAt), ent.Desc(guestbook.FieldID)).
 		Limit(101)
 	if cur := parsePageCursor(r.URL.Query().Get("before")); cur != nil {
-		gq = gq.Where(afterTimeCursor("guestbooks", cur))
+		gq = gq.Where(afterTimeCursor(cur))
 	}
 	rows, err := gq.All(ctx)
 	if err != nil {
@@ -61,7 +61,7 @@ func (s *Server) listGuestbook(w http.ResponseWriter, r *http.Request, me *ent.U
 	}
 	resp := map[string]any{"entries": out, "hasMore": hasMore}
 	if hasMore && len(rows) > 0 {
-		resp["nextBefore"] = cursor{ID: rows[len(rows)-1].ID}.encode()
+		resp["nextBefore"] = cursorAt(rows[len(rows)-1].CreatedAt, rows[len(rows)-1].ID).encode()
 	}
 	writeJSON(w, http.StatusOK, resp)
 }

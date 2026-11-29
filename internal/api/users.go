@@ -174,7 +174,7 @@ func (s *Server) visitors(w http.ResponseWriter, r *http.Request, me *ent.User) 
 	// 游标分页：today / total 是主页统计口径，与页码无关，每次都由 SQL 算，
 	// 否则翻到第二页 today 就归零了。
 	if cur := parsePageCursor(r.URL.Query().Get("before")); cur != nil {
-		q = q.Where(afterTimeCursor("visits", cur))
+		q = q.Where(afterTimeCursor(cur))
 	}
 	rows, err := q.Order(ent.Desc(visit.FieldCreatedAt), ent.Desc(visit.FieldID)).Limit(61).All(ctx)
 	if err != nil {
@@ -208,7 +208,7 @@ func (s *Server) visitors(w http.ResponseWriter, r *http.Request, me *ent.User) 
 		"visitors": out, "total": host.VisitCount, "today": today, "hasMore": hasMore,
 	}
 	if hasMore && len(rows) > 0 {
-		resp["nextBefore"] = cursor{ID: rows[len(rows)-1].ID}.encode()
+		resp["nextBefore"] = cursorAt(rows[len(rows)-1].CreatedAt, rows[len(rows)-1].ID).encode()
 	}
 	writeJSON(w, http.StatusOK, resp)
 }

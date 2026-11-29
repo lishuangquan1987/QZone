@@ -32,7 +32,7 @@ func (s *Server) listNotifications(w http.ResponseWriter, r *http.Request, me *e
 		Order(ent.Desc(notification.FieldCreatedAt), ent.Desc(notification.FieldID)).
 		Limit(81)
 	if cur := parsePageCursor(r.URL.Query().Get("before")); cur != nil {
-		nq = nq.Where(afterTimeCursor("notifications", cur))
+		nq = nq.Where(afterTimeCursor(cur))
 	}
 	rows, err := nq.All(ctx)
 	if err != nil {
@@ -56,7 +56,7 @@ func (s *Server) listNotifications(w http.ResponseWriter, r *http.Request, me *e
 		"hasMore":       hasMore,
 	}
 	if hasMore && len(rows) > 0 {
-		resp["nextBefore"] = cursor{ID: rows[len(rows)-1].ID}.encode()
+		resp["nextBefore"] = cursorAt(rows[len(rows)-1].CreatedAt, rows[len(rows)-1].ID).encode()
 	}
 	writeJSON(w, http.StatusOK, resp)
 }
@@ -98,7 +98,7 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request, me *ent.User) {
 	// 否则「搜索页」和「归档页搜索」会给出不同结果。
 	posts, err := s.db.Post.Query().
 		WithAuthor().
-		Where(post.VisibilityEQ("public"), searchPredicate(kw)).
+		Where(post.VisibilityEQ("public"), s.searchPredicate(kw)).
 		Order(ent.Desc(post.FieldCreatedAt)).Limit(12).All(ctx)
 	if err != nil {
 		writeErr(w, err)

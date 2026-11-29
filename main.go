@@ -30,11 +30,13 @@ var version = "dev"
 
 func main() {
 	addr := flag.String("addr", ":8080", "监听地址")
-	dataDir := flag.String("data", "data", "数据与上传目录")
+	dataDir := flag.String("data", "data", "数据与上传目录（SQLite 下数据库文件也放这里）")
+	dbKind := flag.String("db", "sqlite", "数据库种类：sqlite / mysql / postgres")
+	dbDSN := flag.String("dsn", "", "MySQL / Postgres 连接串；SQLite 忽略此项")
 	maxImageMB := flag.Int("max-image", 30, "单张图片上限（MB）")
 	maxAudioMB := flag.Int("max-audio", 50, "单段音频上限（MB）")
 	trustProxy := flag.Bool("trust-proxy", false, "前面有可信反代时打开，才会采信 X-Forwarded-For")
-	backupTo := flag.String("backup-to", "", "把数据库快照写到该文件后退出（VACUUM INTO）")
+	backupTo := flag.String("backup-to", "", "把数据库快照写到该文件后退出（仅 SQLite）")
 	flag.Parse()
 
 	uploads := filepath.Join(*dataDir, "uploads")
@@ -42,7 +44,12 @@ func main() {
 		log.Fatalf("创建上传目录失败: %v", err)
 	}
 
-	client, sqlDB, err := db.Open(filepath.Join(*dataDir, "qzone.db"))
+	dbCfg := db.Config{
+		Kind: db.Kind(*dbKind),
+		Path: filepath.Join(*dataDir, "qzone.db"),
+		DSN:  *dbDSN,
+	}
+	client, sqlDB, err := db.Open(dbCfg)
 	if err != nil {
 		log.Fatalf("打开数据库失败: %v", err)
 	}
@@ -50,7 +57,7 @@ func main() {
 
 	ctx := context.Background()
 	if *backupTo != "" {
-		if err := db.Backup(ctx, sqlDB, *backupTo); err != nil {
+		if err := db.Backup(ctx, dbCfg.Kind, sqlDB, *backupTo); err != nil {
 			log.Fatalf("备份失败: %v", err)
 		}
 		log.Printf("已备份到 %s", *backupTo)
@@ -76,7 +83,7 @@ func main() {
 		log.Fatalf("前端资源异常: %v", err)
 	}
 
-	srv := api.New(client, sqlDB, uploads, sub, api.Options{
+	srv := api.New(client, sqlDB, dbCfg.Kind, uploads, sub, api.Options{
 		MaxImage:   int64(*maxImageMB) << 20,
 		MaxAudio:   int64(*maxAudioMB) << 20,
 		TrustProxy: *trustProxy,
