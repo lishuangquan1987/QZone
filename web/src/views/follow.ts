@@ -13,14 +13,25 @@ export async function renderFollow(root: HTMLElement, ctx: ViewCtx): Promise<voi
   const tab = ctx.params.tab === 'follers' ? 'follers' : 'following';
   const whose = ctx.params.whose ?? '';
   const mine = me();
-  const isSelf = !whose || whose === mine.uin;
-  const who = whose || mine.uin;
+  const myUin = mine?.uin ?? '';
+  const isSelf = !whose || whose === myUin;
+  const who = whose || myUin;
+
+  // 标题要说清「这个页面是哪两件事」——用户找「我关注了谁 / 谁关注了我」
+  // 时最常卡在「不知道入口在哪」，标题含糊会加剧这一点。
+  const title = isSelf
+    ? tab === 'follers'
+      ? '关注我的人'
+      : '我关注的人'
+    : tab === 'follers'
+      ? `关注 ${esc(whose)} 的人`
+      : `${esc(whose)} 关注的人`;
 
   root.innerHTML = `<div class="page">
     <header class="page-head">
       <div>
         <p class="page-eyebrow">PEOPLE</p>
-        <h1>${isSelf ? '我的关注' : `${esc(whose)} 的关注`}</h1>
+        <h1>${title}</h1>
         <p class="page-sub" id="follow-sub">正在整理…</p>
       </div>
       ${isSelf ? '' : `<a class="btn btn-ghost" href="#/u/${esc(whose)}">${icon('grid', 15)} 回主页</a>`}
@@ -28,9 +39,13 @@ export async function renderFollow(root: HTMLElement, ctx: ViewCtx): Promise<voi
 
     <div class="feed-tabs" role="tablist">
       <button class="feed-tab ${tab === 'following' ? 'active' : ''}" data-tab="following"
-        role="tab" aria-selected="${tab === 'following'}">${icon('heart', 14)} 关注</button>
+        role="tab" aria-selected="${tab === 'following'}">${icon('heart', 14)} ${
+          isSelf ? '我关注的人' : '他关注的人'
+        }</button>
       <button class="feed-tab ${tab === 'follers' ? 'active' : ''}" data-tab="follers"
-        role="tab" aria-selected="${tab === 'follers'}">${icon('users', 14)} 粉丝</button>
+        role="tab" aria-selected="${tab === 'follers'}">${icon('users', 14)} ${
+          isSelf ? '关注我的人' : '关注他的人'
+        }</button>
     </div>
 
     <div id="follow-body">${skeleton(3)}</div>
@@ -78,12 +93,12 @@ export async function renderFollow(root: HTMLElement, ctx: ViewCtx): Promise<voi
 export function personHTML(x: FollowUser, isSelf: boolean, tab: string): string {
   const u = x.user;
   const self = me();
-  if (u.uin === self.uin) return '';
-  // 「我关注的人」列表里显示的按钮是「已关注」，点一下取关；
-  // 「粉丝」列表里的按钮取决于我是否已回关——回关后显示「互相关注」。
+  const myUin = self?.uin ?? '';
+  // 游客或看别人的列表时，不显示操作按钮（没有「我」可言）
+  if (myUin && u.uin === myUin) return '';
   // 按钮文案要说清「点了会发生什么」，不能只描述状态：
-  // 「互相关注」只说明现状，用户不知道点了会不会取关。
-  const label = tab === 'following' ? '已关注' : x.mutual ? '互关·取关' : '回关';
+  // 「已关注」/「互相关注」都只说明现状，用户不知道点了会不会取关。
+  const label = tab === 'following' ? '取关' : x.mutual ? '互关·取关' : '回关';
   const on = tab === 'following' || x.mutual;
   return `<div class="person-row" data-uin="${esc(u.uin)}">
     <a class="person-main" href="#/u/${esc(u.uin)}">
@@ -93,9 +108,10 @@ export function personHTML(x: FollowUser, isSelf: boolean, tab: string): string 
         <i>@${esc(u.uin)}${x.mutual ? ' · 互相关注' : ''}</i>
       </span>
     </a>
-    ${isSelf
+    ${isSelf && myUin
       ? `<button class="btn btn-sm ${on ? 'btn-ghost' : 'btn-primary'}" data-follow="${esc(u.uin)}"
-           data-on="${on ? '1' : '0'}">${label}</button>`
+           data-on="${on ? '1' : '0'}"
+           title="${on ? '点击取消关注' : '点击关注'}">${label}</button>`
       : ''}
   </div>`;
 }
@@ -111,13 +127,12 @@ export function bindFollowButtons(root: HTMLElement, reload: () => void): void {
       try {
         const st = on ? await api.unfollow(uin) : await api.follow(uin);
         btn.dataset.on = st.following ? '1' : '0';
-        // 标签要看**双向**关系，不能只按「我关不关注他」写死——
-        // 粉丝列表里同一颗按钮的语义是「回关 / 互相关注」，
-        // 硬写「已关注」会让那两处含义错位。
-        btn.textContent = st.mutual ? '互相关注' : st.following ? '已关注' : '关注';
+        // 与 personHTML 的初次渲染同一套文案：说「点了会发生什么」，
+        // 而不是只描述现状（「已关注」不会告诉用户点了是取关）。
+        btn.textContent = st.following ? (st.mutual ? '互关·取关' : '取关') : '回关';
+        btn.title = st.following ? '点击取消关注' : '点击关注';
         btn.className = `btn btn-sm ${st.following ? 'btn-ghost' : 'btn-primary'}`;
-        // 互关状态变了就要继续问对方是否回关，所以 toast 也按双向说
-        toast(st.mutual ? '互相关注了' : st.following ? '已关注' : '已取关');
+        toast(st.following ? (st.mutual ? '已互相关注' : '已关注') : '已取消关注');
         // 列表条目会变（取关后本行该消失、粉丝列表的互关标该更新），
         // 交给调用方决定是否整体重载
         if (reload) window.setTimeout(reload, 260);

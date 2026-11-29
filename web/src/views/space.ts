@@ -41,8 +41,9 @@ export async function renderSpace(root: HTMLElement, ctx: ViewCtx): Promise<void
         </div>
         <div class="hero-actions">
           <button class="btn ${st?.following ? 'btn-ghost' : 'btn-primary'}" id="follow-btn"
-            data-on="${st?.following ? '1' : '0'}">
-            ${st?.following ? `${icon('check', 15)} 已关注` : `${icon('plus', 15)} 关注`}
+            data-on="${st?.following ? '1' : '0'}"
+            title="${st?.following ? '点击取消关注' : '关注他，他的新动态会出现在好友动态里'}">
+            ${st?.following ? `${icon('close', 15)} 取关` : `${icon('plus', 15)} 关注`}
           </button>
           <a class="btn btn-primary" href="#/guestbook?uin=${esc(u.uin)}">${icon('mail', 15)} 留言</a>
           <a class="btn btn-ghost" href="#/search?q=${encodeURIComponent(u.nickname)}">${icon('search', 15)} 搜索</a>
@@ -67,9 +68,12 @@ export async function renderSpace(root: HTMLElement, ctx: ViewCtx): Promise<void
         const next = on ? await api.unfollow(u.uin) : await api.follow(u.uin);
         followBtn.dataset.on = next.following ? '1' : '0';
         followBtn.className = `btn ${next.following ? 'btn-ghost' : 'btn-primary'}`;
+        // 与初次渲染同一套文案：按钮说的是「点了会发生什么」，
+        // 不能只标状态——「已关注」这四个字不会告诉用户点了会取关。
         followBtn.innerHTML = next.following
-          ? `${icon('check', 15)} 已关注`
+          ? `${icon('close', 15)} 取关`
           : `${icon('plus', 15)} 关注`;
+        followBtn.title = next.following ? '点击取消关注' : '关注他，他的新动态会出现在好友动态里';
         const nf = root.querySelector('#n-following');
         const nr = root.querySelector('#n-follers');
         if (nf) nf.textContent = String(next.targetFollowing);

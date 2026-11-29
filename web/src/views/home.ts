@@ -22,6 +22,10 @@ export async function renderHome(root: HTMLElement, ctx: ViewCtx): Promise<void>
             <span><b>${u.photos}</b>照片</span>
             <span><b>${u.visitCount.toLocaleString()}</b>访问</span>
             <span><b>${u.signStreak}</b>连签</span>
+            <a class="stat-link" href="#/follow?tab=following">
+              <b id="my-following">—</b>关注</a>
+            <a class="stat-link" href="#/follow?tab=follers">
+              <b id="my-follers">—</b>粉丝</a>
           </div>
         </div>
         <div class="hero-actions hero-actions--self">
@@ -41,6 +45,19 @@ export async function renderHome(root: HTMLElement, ctx: ViewCtx): Promise<void>
 
   const main = root.querySelector<HTMLElement>('#home-main')!;
   const rail = root.querySelector<HTMLElement>('#home-rail')!;
+
+  // 关注/粉丝数：与首屏其余数据并发拉，填进 hero 里的两个可点计数。
+  // 单独一次查询（不进 bootstrap）：这两个数变动少、与首屏渲染无关，
+  // 塞进 bootstrap 会让每次登录都多查两回，且失败时连主页都开不了。
+  void api
+    .followState(u.uin)
+    .then((st) => {
+      const nf = root.querySelector('#my-following');
+      const nr = root.querySelector('#my-follers');
+      if (nf) nf.textContent = String(st.targetFollowing);
+      if (nr) nr.textContent = String(st.targetFollers);
+    })
+    .catch(() => undefined);
 
   try {
     const [{ posts, total }, albums] = await Promise.all([api.posts({ limit: 7 }), api.albums()]);
