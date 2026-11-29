@@ -1,4 +1,4 @@
-import{m as l,e as a,c as t,a as h,i as c,s as m,b as u}from"./index-BD3FIHOw.js";import{f as $,p as b}from"./components-C51Eo5YY.js";async function L(i,p){var r;const e=(r=p.params.uin)!=null?r:"",d=l();if(e===d.uin){location.hash="#/home";return}i.innerHTML=`<div class="page"><div class="card reading">正在打开 ${a(e)} 的空间…</div></div>`;const{user:s}=await t.user(e);t.visit(s.uin,"主页").catch(()=>{}),i.innerHTML=`<div class="page">
+import{m as l,e as a,c as t,a as h,i as c,s as m,b as u}from"./index-CqjLEf9b.js";import{f as $,p as b}from"./components-gGloaf76.js";async function L(i,p){var r;const e=(r=p.params.uin)!=null?r:"",d=l();if(e===d.uin){location.hash="#/home";return}i.innerHTML=`<div class="page"><div class="card reading">正在打开 ${a(e)} 的空间…</div></div>`;const{user:s}=await t.user(e);t.visit(s.uin,"主页").catch(()=>{}),i.innerHTML=`<div class="page">
     <section class="hero compact">
       <div class="hero-cover" style="background-image:url('${a(s.cover)}')"></div>
       <div class="hero-inner">

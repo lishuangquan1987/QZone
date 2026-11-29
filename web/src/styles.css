@@ -39,13 +39,19 @@
   --cb-bar-ink-on: #e6e3dc;
   --hl-comment: #7d8590;
   --hl-keyword: #c49ad4;
-  --hl-string: #a8c883;
+  --hl-string: #b6d694;
   --hl-number: #e0a878;
   --hl-title: #e6e3dc;
   --hl-func: #85b8e0;
   --hl-class: #e8cf8a;
   --hl-attr: #7fc7c0;
   --hl-literal: #d8a0b0;
+  --hl-params: #a8b0bd;
+  --hl-meta: #c9a26a;
+  --hl-tag: #7d8590;
+  --hl-member: #d6c08a;
+  --hl-del: #d97b6e;
+  --hl-add: #8cc78a;
   --danger: #a4453c;
   --ok: #3f7a5f;
 
@@ -105,6 +111,12 @@ html[data-appearance='dark'] {
   --hl-class: #f0d795;
   --hl-attr: #8ad3cc;
   --hl-literal: #e0a8b8;
+  --hl-params: #9aa3b1;
+  --hl-meta: #d6ae72;
+  --hl-tag: #6b7480;
+  --hl-member: #e0cb96;
+  --hl-del: #e88a7c;
+  --hl-add: #96d494;
   --danger: #c26054;
   --ok: #6fae8b;
 
@@ -436,18 +448,52 @@ textarea.input { resize: vertical; line-height: 1.8; }
 .cb-copy.ok { color: var(--ok); border-color: var(--ok); }
 .cb-copy.ok:hover { background: color-mix(in srgb, var(--ok) 18%, transparent); }
 
-/* hljs 令牌色：暖色系与站点配色同源，明暗两套各自赋值 */
+/* hljs 令牌色：暖色系与站点配色同源，明暗两套各自赋值。
+   类名清单是实测枚举出来的（把各语言的样码过一遍 highlight.js，
+   收集它实际产出的 class），不是照文档猜的——漏一个类就会继承父色，
+   表现为「这段没高亮」。各语言产出的集合：
+     go     function keyword title params literal type string comment
+     ts     keyword attr built_in string title.function_ params
+            title.class_ number
+     json   punctuation attr number literal keyword string
+     bash   built_in keyword string
+     sql    keyword operator number
+     python keyword title.function_ params built_in string number literal
+     yaml   attr number string
+     css    selector-class attribute number
+     xml    tag name attr string
+   之前只定义了 keyword/string/number/title.function_ 等几个，Go 的
+   func 名（function）、自定义型（type）与 ts 的 attr/built_in 全落空，
+   所以看着像「语法没有高亮」。 */
 .cb .hljs { color: var(--pre-ink); }
-.hljs-comment { color: var(--hl-comment); font-style: italic; }
-.hljs-keyword { color: var(--hl-keyword); font-weight: 600; }
-.hljs-string { color: var(--hl-string); }
-.hljs-number { color: var(--hl-number); }
-.hljs-title { color: var(--hl-title); }
-.hljs-title.function_ { color: var(--hl-func); }
-.hljs-title.class_ { color: var(--hl-class); }
-.hljs-attr, .hljs-built_in { color: var(--hl-attr); }
-.hljs-literal, .hljs-subst { color: var(--hl-literal); }
-.hljs-params { color: var(--muted); }
+.hljs-comment, .hljs-quote { color: var(--hl-comment); font-style: italic; }
+.hljs-keyword, .hljs-selector-tag, .hljs-doctag, .hljs-formula { color: var(--hl-keyword); font-weight: 600; }
+.hljs-string, .hljs-regexp { color: var(--hl-string); }
+.hljs-number, .hljs-symbol, .hljs-bullet { color: var(--hl-number); }
+/* 标题 / 函数名 / 类名：Go 的 func 名、JS 的方法名落在这几个类上 */
+.hljs-title, .hljs-title.function_, .hljs-function { color: var(--hl-func); }
+.hljs-title.class_, .hljs-title.class_.inherited__, .hljs-type { color: var(--hl-class); }
+/* 属性 / 内建名：ts 的 attr 与 built_in、xml 的 attr、css 的 attribute */
+.hljs-attr, .hljs-attribute, .hljs-built_in, .hljs-property { color: var(--hl-attr); }
+.hljs-literal, .hljs-subst, .hljs-variable { color: var(--hl-literal); }
+.hljs-params { color: var(--hl-params); }
+/* 算符与标点：略淡于正文，起到「把结构显出来」的作用 */
+.hljs-operator, .hljs-punctuation { color: var(--hl-params); }
+.hljs-meta, .hljs-meta .hljs-keyword { color: var(--hl-meta); }
+.hljs-section, .hljs-selector-id { color: var(--hl-func); }
+.hljs-selector-class { color: var(--hl-class); }
+/* XML / HTML：标签名与属性分开上色 */
+.hljs-tag { color: var(--hl-tag); }
+.hljs-tag .hljs-name { color: var(--hl-keyword); }
+.hljs-name { color: var(--hl-func); }
+/* 成员名：x.Method 里的 Method。hljs 本身不给标识符上色，
+   这层是 hl.ts 的后处理补的，见那里的说明。 */
+.hljs-member { color: var(--hl-member); }
+.hljs-emphasis { font-style: italic; }
+.hljs-strong { font-weight: 700; }
+/* 删除线（diff） */
+.hljs-deletion { color: var(--hl-del); }
+.hljs-addition { color: var(--hl-add); }
 
 /* 预览里点代码块不跳转，只作为可读内容 */
 .md-preview .cb { cursor: default; }
