@@ -304,7 +304,9 @@ textarea.input { resize: vertical; line-height: 1.8; }
 .rail-music-meta b { display: block; font-size: 13px; font-weight: 600; }
 .rail-music-meta span { font-size: 11.5px; color: var(--muted); }
 .rail-albums { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-.rail-album img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 8px; }
+/* grid 子项默认 min-width:auto，长相册名会把列撑破（首页在 1024/390 下溢出 40/5px） */
+.rail-albums > * { min-width: 0; }
+.rail-album img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 8px; }
 .rail-album span { display: block; margin-top: 4px; font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cta-card { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 14%, transparent); }
 
@@ -616,7 +618,10 @@ textarea.input { resize: vertical; line-height: 1.8; }
   color: #fff; overflow: hidden;
   background: #1c1b18;
 }
-.auth-brand::after { content: ''; position: absolute; left: 68px; top: 0; bottom: 0; width: 1px; background: rgba(255, 255, 255, 0.08); }
+/* 这里原本有一条 left:68px 的 1px 竖线，本意是做版面上的「留白分界」。
+   但 68px 恰好等于内容左内边距：桌面端紧贴 logo 与标题左缘像被切了一刀，
+   移动端内边距缩到 26px 后它仍停在 68px，直接穿过标题文字。
+   去掉——暗色区本身与右侧浅色面板已有明确分界，不需要再画一条。 */
 .auth-brand-inner { position: relative; max-width: 430px; }
 .auth-logo { width: 46px; height: 46px; display: flex; align-items: center; justify-content: center; border-radius: 10px; background: rgba(255, 255, 255, 0.14); border: 1px solid rgba(255, 255, 255, 0.22); }
 .auth-brand h1 { margin: 20px 0 10px; font-family: var(--serif); font-size: 38px; font-weight: 600; letter-spacing: 2px; }
@@ -1452,7 +1457,6 @@ html[data-appearance='dark'] .photo-btn { background: rgba(30, 32, 28, 0.86); co
   content: ''; position: absolute; inset: 0; pointer-events: none;
   background: radial-gradient(22rem 22rem at 78% 18%, color-mix(in srgb, var(--cool) 22%, transparent), transparent 70%);
 }
-.auth-brand::after { background: rgba(255, 255, 255, 0.1); }
 .auth-brand h1 { font-size: 42px; letter-spacing: 3px; }
 .auth-logo { border-radius: 13px; box-shadow: 0 12px 26px -14px rgba(0, 0, 0, 0.8); }
 .auth-card .input { border-radius: 11px; }

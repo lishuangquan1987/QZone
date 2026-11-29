@@ -171,12 +171,12 @@ func (s *Server) visitors(w http.ResponseWriter, r *http.Request, me *ent.User) 
 	} else {
 		q = q.Where(visit.HasHostWith(user.ID(me.ID)))
 	}
-	// 游标分页：today / total 是主页统计口径，只在第一页返回
-	before := parseCursor(r.URL.Query().Get("before"))
-	if before != nil {
-		q = q.Where(visit.CreatedAtLT(*before))
+	// 游标分页：today / total 是主页统计口径，与页码无关，每次都由 SQL 算，
+	// 否则翻到第二页 today 就归零了。
+	if cur := parsePageCursor(r.URL.Query().Get("before")); cur != nil {
+		q = q.Where(afterTimeCursor("visits", cur))
 	}
-	rows, err := q.Order(ent.Desc(visit.FieldCreatedAt)).Limit(61).All(ctx)
+	rows, err := q.Order(ent.Desc(visit.FieldCreatedAt), ent.Desc(visit.FieldID)).Limit(61).All(ctx)
 	if err != nil {
 		writeErr(w, err)
 		return
@@ -186,26 +186,29 @@ func (s *Server) visitors(w http.ResponseWriter, r *http.Request, me *ent.User) 
 		rows = rows[:60]
 	}
 
-	start := startOfDay(time.Now())
 	out := make([]visitorView, 0, len(rows))
-	today := 0
 	for _, v := range rows {
 		var b brief
 		if mode == "out" {
 			b = toBrief(v.Edges.Host)
 		} else {
 			b = toBrief(v.Edges.Visitor)
-			if v.CreatedAt.After(start) {
-				today++
-			}
 		}
 		out = append(out, visitorView{Author: b, Module: v.Module, At: timeStr(v.CreatedAt)})
+	}
+	today := 0
+	if mode != "out" {
+		// 与 statsFor 同一口径：host + 当日 0 点之后，不受分页影响
+		today, _ = s.db.Visit.Query().Where(
+			visit.HasHostWith(user.ID(me.ID)),
+			visit.CreatedAtGTE(startOfDay(time.Now())),
+		).Count(ctx)
 	}
 	resp := map[string]any{
 		"visitors": out, "total": host.VisitCount, "today": today, "hasMore": hasMore,
 	}
 	if hasMore && len(rows) > 0 {
-		resp["nextBefore"] = timeStr(rows[len(rows)-1].CreatedAt)
+		resp["nextBefore"] = cursor{ID: rows[len(rows)-1].ID}.encode()
 	}
 	writeJSON(w, http.StatusOK, resp)
 }

@@ -1,4 +1,4 @@
-import{m as S,c as r,e as n,a as w,t as i,k as q,i as E,l as M}from"./index-BfB-QW1W.js";async function B(o,x){const c=S(),l=x.params.uin||c.uin,v=l===c.uin,y=v?c:(await r.user(l)).user;o.innerHTML=`<div class="page narrow">
+import{m as S,c as r,e as n,a as w,t as i,k as q,i as E,l as M}from"./index-YGhtFubB.js";async function B(o,x){const c=S(),l=x.params.uin||c.uin,v=l===c.uin,y=v?c:(await r.user(l)).user;o.innerHTML=`<div class="page narrow">
     <header class="page-head">
       <div>
         <p class="page-eyebrow">GUESTBOOK</p>
@@ -13,7 +13,7 @@ import{m as S,c as r,e as n,a as w,t as i,k as q,i as E,l as M}from"./index-BfB-
         <span>${v?"给自己留一句话":`给 ${n(y.nickname)} 留一句话`}</span>
       </div>
       <form id="gb-form">
-        <textarea name="content" rows="3" maxlength="500" placeholder="写文章…（纯文本，最多 500 字）" required></textarea>
+        <textarea name="content" rows="3" maxlength="500" placeholder="写留言…（纯文本，最多 500 字）" required></textarea>
         <div class="guest-write-foot">
           <span class="muted" id="gb-count">0 / 500</span>
           <button class="btn btn-primary btn-sm" type="submit">发表留言</button>

@@ -6,7 +6,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"time"
 	"unicode/utf8"
 
 	entsql "entgo.io/ent/dialect/sql"
@@ -24,18 +23,26 @@ const defaultCover = ""
 // searchPredicate 搜索谓词：≥3 个字符走 FTS5 trigram 索引，更短的词
 // trigram 覆盖不到，回退 LIKE。MATCH 的词按短语语义匹配子串，
 // 内部双引号按 FTS5 规则转义成两个双引号，防注入由参数化 + 转义兜底。
+//
+// FTS 索引只收了 title/content；摘要与分类不参与 trigram（摘要由正文派生，
+// 分类是短标签），这里用 LIKE 补上，避免「正文里没有、摘要里有」的词搜不到。
 func searchPredicate(kw string) predicate.Post {
 	if utf8.RuneCountInString(kw) >= 3 {
 		phrase := strings.ReplaceAll(kw, `"`, `""`)
-		return func(s *entsql.Selector) {
+		fts := func(s *entsql.Selector) {
 			s.Where(entsql.ExprP(
 				`id IN (SELECT rowid FROM posts_fts WHERE posts_fts MATCH ?)`,
 				`"`+phrase+`"`))
 		}
+		// 摘要与分类走 ContainsFold：它内部会转义 LIKE 通配符，
+		// 直接拼 `%kw%` 会让用户输入的 % / _ 变成通配符（搜 "%" 命中全站）。
+		return post.Or(fts, post.SummaryContainsFold(kw), post.CategoryContainsFold(kw))
 	}
 	return post.Or(
 		post.TitleContainsFold(kw),
 		post.ContentContainsFold(kw),
+		post.SummaryContainsFold(kw),
+		post.CategoryContainsFold(kw),
 	)
 }
 
@@ -80,23 +87,25 @@ func (s *Server) listPosts(w http.ResponseWriter, r *http.Request, me *ent.User)
 	if cat := strings.TrimSpace(q.Get("category")); cat != "" && cat != "全部" {
 		query = query.Where(post.CategoryEQ(cat))
 	}
-	if before := q.Get("before"); before != "" {
-		if t, err := time.Parse(time.RFC3339, before); err == nil {
-			query = query.Where(post.CreatedAtLT(t))
-		}
-	}
-	switch q.Get("sort") {
-	case "popular":
-		query = query.Order(ent.Desc(post.FieldViews), ent.Desc(post.FieldCreatedAt))
-	default:
-		query = query.Order(ent.Desc(post.FieldPinned), ent.Desc(post.FieldCreatedAt))
-	}
+	popular := q.Get("sort") == "popular"
 
+	// total 是「当前筛选条件下的总篇数」，不能把游标条件算进去——
+	// 否则翻到第二页 total 就变小，前端「共 N 篇」跟着掉。
 	total, err := query.Clone().Count(ctx)
 	if err != nil {
 		writeErr(w, err)
 		return
 	}
+
+	if cur := parsePageCursor(q.Get("before")); cur != nil {
+		query = query.Where(postAfterCursor(cur, popular))
+	}
+	if popular {
+		query = query.Order(ent.Desc(post.FieldViews), ent.Desc(post.FieldCreatedAt), ent.Desc(post.FieldID))
+	} else {
+		query = query.Order(ent.Desc(post.FieldPinned), ent.Desc(post.FieldCreatedAt), ent.Desc(post.FieldID))
+	}
+
 	rows, err := query.Limit(limit + 1).All(ctx)
 	if err != nil {
 		writeErr(w, err)
@@ -112,7 +121,51 @@ func (s *Server) listPosts(w http.ResponseWriter, r *http.Request, me *ent.User)
 		writeErr(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"posts": views, "hasMore": hasMore, "total": total})
+	resp := map[string]any{"posts": views, "total": total}
+	if hasMore && len(rows) > 0 {
+		last := rows[len(rows)-1]
+		resp["nextBefore"] = cursor{
+			Pinned: boolToInt(last.Pinned), Views: last.Views, ID: last.ID,
+		}.encode()
+	}
+	resp["hasMore"] = hasMore
+	writeJSON(w, http.StatusOK, resp)
+}
+
+// postAfterCursor 生成「排序键元组严格小于游标」的条件。
+//
+// 时间不在 Go 侧格式化：直接让 SQLite 取游标那行的 created_at 原文来比，
+// 避免「纳秒/时区/单调时钟后缀」三种格式对不上导致的漏数据。
+// 排序键是 (pinned, created_at, id) 或 (views, created_at, id)，
+// 所以条件是「首字段更小」或「首字段相等且时间元组更小」。
+func postAfterCursor(c *cursor, popular bool) predicate.Post {
+	timeTuple := func(s *entsql.Selector) {
+		s.Where(entsql.ExprP(
+			`(posts.created_at < (SELECT created_at FROM posts WHERE id = ?)
+			  OR (posts.created_at = (SELECT created_at FROM posts WHERE id = ?) AND posts.id < ?))`,
+			c.ID, c.ID, c.ID))
+	}
+	if popular {
+		return post.And(
+			post.Or(
+				post.ViewsLT(c.Views),
+				post.And(post.ViewsEQ(c.Views), timeTuple),
+			),
+		)
+	}
+	// 置顶位只有 0/1：游标是置顶项时，后面还有「非置顶」整段；
+	// 游标已是非置顶时，只剩同段里更早的那些。
+	if c.Pinned == 1 {
+		return post.Or(post.PinnedEQ(false), post.And(post.PinnedEQ(true), timeTuple))
+	}
+	return post.And(post.PinnedEQ(false), timeTuple)
+}
+
+func boolToInt(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
 }
 
 func (s *Server) createPost(w http.ResponseWriter, r *http.Request, me *ent.User) {
@@ -283,7 +336,7 @@ func (s *Server) deletePost(w http.ResponseWriter, r *http.Request, me *ent.User
 		urls = append(urls, p.Cover)
 	}
 	urls = append(urls, p.Images...)
-	go s.maybeRemoveMedia(context.Background(), me.ID, urls)
+	go s.maybeRemoveMedia(context.Background(), urls)
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 

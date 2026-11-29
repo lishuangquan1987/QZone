@@ -413,26 +413,40 @@ func (s *Server) mediaHandler() http.Handler {
 	})
 }
 
-// mediaVisible 判断媒体地址是否对 viewer 可见。只有相册里的照片受相册可见范围约束，
-// 头像、封面等其它素材维持原样。
+// mediaVisible 判断媒体地址是否对 viewer 可见。
+//
+// 判定顺序（任一成立即可见）：
+//  1. 属于某个相册 → 按相册可见范围；同一 URL 可能被多条照片记录引用
+//     （历史脏数据），必须用 Any 遍历，不能用 First 撞运气；
+//  2. 被某篇 viewer 看得到的文章引用（封面/配图）——文章插图不强制入相册，
+//     只看相册的话作者写进正文的图对访客永远是 403；
+//  3. 是某个用户的头像 / 封面 / 背景音乐（本来就是公开素材）；
+//  4. 兜底：上传者本人可看（还没入库的文件）。
 func (s *Server) mediaVisible(ctx context.Context, url string, viewer int) bool {
-	p, err := s.db.Photo.Query().Where(photo.URLEQ(url)).WithAlbum().First(ctx)
-	if err == nil {
+	photos, err := s.db.Photo.Query().Where(photo.URLEQ(url)).WithAlbum().All(ctx)
+	if err != nil && !ent.IsNotFound(err) {
+		return false
+	}
+	for _, p := range photos {
 		if p.Edges.Album == nil {
 			return true
 		}
-		return visible(p.Edges.Album.Privacy, p.Edges.Album.OwnerID, viewer)
+		if visible(p.Edges.Album.Privacy, p.Edges.Album.OwnerID, viewer) {
+			return true
+		}
 	}
-	if !ent.IsNotFound(err) {
-		return false
+	// 相册都不放行（或压根不在相册里）时，再看文章是否引用。
+	// 文章插图上传后不强制入相册，只看相册的话作者写进正文的图对访客永远是 403。
+	if s.postReferencesMedia(ctx, url, viewer) {
+		return true
 	}
 
-	// 不在相册里的文件：头像、封面、背景音乐本来就是公开素材
+	// 头像、封面、背景音乐本来就是公开素材
 	_, err = s.db.User.Query().Where(user.Or(
 		user.AvatarEQ(url),
 		user.CoverEQ(url),
 		user.BgmURLEQ(url),
-	)).Only(ctx)
+	)).First(ctx)
 	if err == nil {
 		return true
 	}
@@ -464,12 +478,15 @@ func (s *Server) spaHandler() http.Handler {
 				// assets 下的文件名带内容哈希，可以放心长缓存；其它静态文件一周
 				if strings.HasPrefix(clean, "/assets/") {
 					w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+					// 同一 URL 有两种表示（gzip / 原文），必须两条都声明 Vary：
+					// 只给 gzip 变体标 Vary，共享缓存可能把原文版本喂给
+					// 需要压缩的客户端，反之亦然。声明放在分支外。
+					addVary(w.Header(), "Accept-Encoding")
 					// 启动时已压好的 gzip 产物直接吐，省掉每请求实时压缩
 					if gz, ok := s.precompressed[clean]; ok && acceptsGzip(r) {
 						w.Header().Set("Content-Type", contentTypeOf(clean))
 						w.Header().Set("Content-Encoding", "gzip")
 						w.Header().Set("Content-Length", strconv.Itoa(len(gz)))
-						addVary(w.Header(), "Accept-Encoding")
 						_, _ = w.Write(gz)
 						return
 					}

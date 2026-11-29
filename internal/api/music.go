@@ -110,6 +110,10 @@ func qqCover(albumMID string) string {
 }
 
 // musicLibrary 返回内置合成曲目与在线华语曲库。
+//
+// 在线曲目会先过滤掉「已知不可试听」的：平台会随时间下架或收回免费试听，
+// 曲库里的 MID 一旦拿不到 purl，点播就是 502。与其让用户反复点到坏链接，
+// 不如从列表里隐去（unavailable 计数仍返回，便于排查）。
 func (s *Server) musicLibrary(w http.ResponseWriter, r *http.Request, _ *ent.User) {
 	builtin := make([]map[string]any, 0, len(media.Tracks))
 	for _, t := range media.Tracks {
@@ -125,8 +129,13 @@ func (s *Server) musicLibrary(w http.ResponseWriter, r *http.Request, _ *ent.Use
 		})
 	}
 
+	hidden := 0
 	online := make([]map[string]any, 0, len(qqTracks))
 	for _, t := range qqTracks {
+		if trackUnplayable(t.MID) {
+			hidden++
+			continue
+		}
 		online = append(online, map[string]any{
 			"id":       t.MID,
 			"kind":     "online",
@@ -140,13 +149,78 @@ func (s *Server) musicLibrary(w http.ResponseWriter, r *http.Request, _ *ent.Use
 			"source":   "QQ 音乐 · 试听",
 		})
 	}
+	// 首次请求顺手在后台把还没确认的曲目探一遍，下次列表就干净了
+	warmTrackAvailability()
 
 	writeJSON(w, http.StatusOK, map[string]any{
-		"tracks": builtin,
-		"online": online,
-		"groups": qqGroups,
-		"credit": qqCredit,
-		"note":   "内置曲目由程序合成，无版权限制；在线曲库为平台免费试听作品，仅供个人非商业使用。",
+		"tracks":      builtin,
+		"online":      online,
+		"groups":      qqGroups,
+		"credit":      qqCredit,
+		"unavailable": hidden,
+		"note":        "内置曲目由程序合成，无版权限制；在线曲库为平台免费试听作品，仅供个人非商业使用。",
+	})
+}
+
+// ---------- 不可试听曲目记忆 ----------
+//
+// 上游返回空 purl 就说明这首已经不能免费试听了。记下来（带过期时间，
+// 万一平台恢复也能重新出现），避免每次请求都白跑一趟上游。
+
+type trackState struct {
+	until time.Time
+}
+
+var (
+	qqBadMu sync.RWMutex
+	qqBad   = map[string]trackState{}
+)
+
+const trackBadTTL = 6 * time.Hour
+
+func trackUnplayable(mid string) bool {
+	qqBadMu.RLock()
+	st, ok := qqBad[mid]
+	qqBadMu.RUnlock()
+	return ok && time.Now().Before(st.until)
+}
+
+func markTrackBad(mid string) {
+	qqBadMu.Lock()
+	qqBad[mid] = trackState{until: time.Now().Add(trackBadTTL)}
+	qqBadMu.Unlock()
+}
+
+// warmTrackAvailability 在后台探测还没确认过的曲目，把已下架的标出来。
+//
+// 平台下架是渐进的，靠用户「点到才知道」体验很差（点了才弹失败）。
+// 列表首次被请求时异步跑一遍，每个进程只跑一次；并发压到 3，
+// 免得一开页就把上游打满。探测失败的（网络抖动）不记为下架。
+var qqWarmOnce sync.Once
+
+func warmTrackAvailability() {
+	qqWarmOnce.Do(func() {
+		go func() {
+			sem := make(chan struct{}, 3)
+			var wg sync.WaitGroup
+			for _, t := range qqTracks {
+				if trackUnplayable(t.MID) {
+					continue
+				}
+				wg.Add(1)
+				sem <- struct{}{}
+				go func(mid string) {
+					defer wg.Done()
+					defer func() { <-sem }()
+					ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+					defer cancel()
+					if _, err := resolveQQ(ctx, mid); err != nil && errors.Is(err, errTrackUnavailable) {
+						markTrackBad(mid)
+					}
+				}(t.MID)
+			}
+			wg.Wait()
+		}()
 	})
 }
 
@@ -230,6 +304,8 @@ func resolveQQ(ctx context.Context, mid string) (string, error) {
 		}
 	}
 	if purl == "" {
+		// 平台没给试听地址：记下来，曲库里不再展示这首
+		markTrackBad(mid)
 		return "", errTrackUnavailable
 	}
 

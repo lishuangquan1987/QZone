@@ -25,7 +25,7 @@ export async function renderGuestbook(root: HTMLElement, ctx: ViewCtx): Promise<
         <span>${isSelf ? '给自己留一句话' : `给 ${esc(target.nickname)} 留一句话`}</span>
       </div>
       <form id="gb-form">
-        <textarea name="content" rows="3" maxlength="500" placeholder="写文章…（纯文本，最多 500 字）" required></textarea>
+        <textarea name="content" rows="3" maxlength="500" placeholder="写留言…（纯文本，最多 500 字）" required></textarea>
         <div class="guest-write-foot">
           <span class="muted" id="gb-count">0 / 500</span>
           <button class="btn btn-primary btn-sm" type="submit">发表留言</button>

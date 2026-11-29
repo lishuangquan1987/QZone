@@ -99,15 +99,21 @@ export function icon(name: string, size = 16): string {
     stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
 }
 
+/**
+ * 头像。
+ *
+ * `uin` 为空时渲染成 span 而不是 a：消息行、访客行整行本身就是链接，
+ * 里面再套一个 <a> 是非法嵌套，浏览器会把外层链接提前闭合，
+ * 一行被拆成三段兄弟节点（一次 80 条通知变 240 个元素，点击目标也错位）。
+ */
 export function avatarHTML(avatar: string, nickname: string, size = 40, uin = '', level = 0): string {
   const inner = avatar
     ? `<img src="${esc(avatar)}" alt="${esc(nickname)}" loading="lazy" decoding="async">`
     : `<span class="avatar-fallback">${esc(nickname.slice(0, 1))}</span>`;
-  const href = uin ? `href="#/u/${esc(uin)}"` : '';
   const style = size > 0 ? ` style="width:${size}px;height:${size}px"` : '';
-  return `<a class="avatar" ${href}${style}>${inner}${
-    level ? `<i class="avatar-level">${level}</i>` : ''
-  }</a>`;
+  const body = `${inner}${level ? `<i class="avatar-level">${level}</i>` : ''}`;
+  if (!uin) return `<span class="avatar"${style}>${body}</span>`;
+  return `<a class="avatar" href="#/u/${esc(uin)}"${style}>${body}</a>`;
 }
 
 export function toast(message: string, kind: 'info' | 'ok' | 'err' = 'info'): void {

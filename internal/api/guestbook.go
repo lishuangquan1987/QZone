@@ -31,16 +31,15 @@ func (s *Server) listGuestbook(w http.ResponseWriter, r *http.Request, me *ent.U
 		}
 		owner = u
 	}
-	// 游标分页：before 传上一页最后一条的时间，继续向后翻；
-	// 不传就是第一页。hasMore + nextBefore 告诉前端还有没有下一页。
-	before := parseCursor(r.URL.Query().Get("before"))
+	// 游标分页：before 是不透明串（created_at + id），不传就是第一页。
+	// 用 id 做 tiebreak，同一秒的多条留言不会在翻页时被整组跳过。
 	gq := s.db.Guestbook.Query().
 		Where(guestbook.HasOwnerWith(user.ID(owner.ID))).
 		WithAuthor().
-		Order(ent.Desc(guestbook.FieldCreatedAt)).
+		Order(ent.Desc(guestbook.FieldCreatedAt), ent.Desc(guestbook.FieldID)).
 		Limit(101)
-	if before != nil {
-		gq = gq.Where(guestbook.CreatedAtLT(*before))
+	if cur := parsePageCursor(r.URL.Query().Get("before")); cur != nil {
+		gq = gq.Where(afterTimeCursor("guestbooks", cur))
 	}
 	rows, err := gq.All(ctx)
 	if err != nil {
@@ -62,7 +61,7 @@ func (s *Server) listGuestbook(w http.ResponseWriter, r *http.Request, me *ent.U
 	}
 	resp := map[string]any{"entries": out, "hasMore": hasMore}
 	if hasMore && len(rows) > 0 {
-		resp["nextBefore"] = timeStr(rows[len(rows)-1].CreatedAt)
+		resp["nextBefore"] = cursor{ID: rows[len(rows)-1].ID}.encode()
 	}
 	writeJSON(w, http.StatusOK, resp)
 }

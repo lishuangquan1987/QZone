@@ -51,7 +51,7 @@ export async function renderMessages(root: HTMLElement, _ctx: ViewCtx): Promise<
       <span class="msg-icon ${k.cls}">${icon(k.icon, 16)}</span>
       <div class="msg-body">
         <div class="msg-line">
-          ${avatarHTML(n.from.avatar, n.from.nickname, 20, n.from.uin)}
+          ${avatarHTML(n.from.avatar, n.from.nickname, 20)}
           <b>${esc(n.from.nickname)}</b>
           <span>${esc(n.text)}</span>
         </div>

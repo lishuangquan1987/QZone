@@ -47,6 +47,12 @@ func safeAssetURL(raw string, allowMusic bool) (string, bool) {
 		return "", false
 	}
 	if strings.HasPrefix(v, "/media/") {
+		// 只接受规范路径。`/media/./x`、`/media//x`、`/media/a/../x`
+		// 能骗过下游基于前缀的目录判断（引用回收据此删文件），
+		// 一律在入口拒绝，不做「先收下再归一化」。
+		if _, ok := mediaRel(v); !ok {
+			return "", false
+		}
 		return v, true
 	}
 	if allowMusic && strings.HasPrefix(v, "/api/music/stream?") {
@@ -102,17 +108,4 @@ func normalizePost(req *postReq) error {
 		req.Title = string([]rune(req.Title)[:80])
 	}
 	return nil
-}
-
-// parseCursor 解析游标分页的 before 参数（RFC3339 时间）。
-// 缺失或格式不对都返回 nil（当作第一页），翻页容错交给前端。
-func parseCursor(raw string) *time.Time {
-	if raw == "" {
-		return nil
-	}
-	t, err := time.Parse(time.RFC3339, raw)
-	if err != nil {
-		return nil
-	}
-	return &t
 }

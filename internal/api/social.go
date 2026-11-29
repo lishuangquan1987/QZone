@@ -23,15 +23,16 @@ type notificationView struct {
 
 func (s *Server) listNotifications(w http.ResponseWriter, r *http.Request, me *ent.User) {
 	ctx := r.Context()
-	// 游标分页：不传 before 是第一页，之后由 nextBefore 继续；unread 只在第一页统计
-	before := parseCursor(r.URL.Query().Get("before"))
+	// 游标分页：不传 before 是第一页，之后由 nextBefore 继续。
+	// unread 一律走全表计数——只在第一页数当前页会让「80 条未读」这种
+	// 数字和顶栏徽标对不上（徽标读的是 bootstrap 的全量值）。
 	nq := s.db.Notification.Query().
 		Where(notification.HasToWith(user.ID(me.ID))).
 		WithFrom().
-		Order(ent.Desc(notification.FieldCreatedAt)).
+		Order(ent.Desc(notification.FieldCreatedAt), ent.Desc(notification.FieldID)).
 		Limit(81)
-	if before != nil {
-		nq = nq.Where(notification.CreatedAtLT(*before))
+	if cur := parsePageCursor(r.URL.Query().Get("before")); cur != nil {
+		nq = nq.Where(afterTimeCursor("notifications", cur))
 	}
 	rows, err := nq.All(ctx)
 	if err != nil {
@@ -43,19 +44,19 @@ func (s *Server) listNotifications(w http.ResponseWriter, r *http.Request, me *e
 		rows = rows[:80]
 	}
 	out := make([]notificationView, 0, len(rows))
-	unread := 0
 	for _, n := range rows {
-		if !n.Read && before == nil {
-			unread++
-		}
 		out = append(out, notificationView{
 			ID: n.ID, Kind: n.Kind, Text: n.Text, Target: n.Target,
 			Read: n.Read, At: timeStr(n.CreatedAt), From: toBrief(n.Edges.From),
 		})
 	}
-	resp := map[string]any{"notifications": out, "unread": unread, "hasMore": hasMore}
+	resp := map[string]any{
+		"notifications": out,
+		"unread":        unreadCount(ctx, s.db, me.ID),
+		"hasMore":       hasMore,
+	}
 	if hasMore && len(rows) > 0 {
-		resp["nextBefore"] = timeStr(rows[len(rows)-1].CreatedAt)
+		resp["nextBefore"] = cursor{ID: rows[len(rows)-1].ID}.encode()
 	}
 	writeJSON(w, http.StatusOK, resp)
 }
@@ -93,12 +94,11 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request, me *ent.User) {
 		return
 	}
 
+	// 与文章列表共用同一套谓词（FTS + 摘要/分类兜底），
+	// 否则「搜索页」和「归档页搜索」会给出不同结果。
 	posts, err := s.db.Post.Query().
 		WithAuthor().
-		Where(
-			post.VisibilityEQ("public"),
-			post.Or(post.TitleContainsFold(kw), post.ContentContainsFold(kw), post.CategoryContainsFold(kw)),
-		).
+		Where(post.VisibilityEQ("public"), searchPredicate(kw)).
 		Order(ent.Desc(post.FieldCreatedAt)).Limit(12).All(ctx)
 	if err != nil {
 		writeErr(w, err)

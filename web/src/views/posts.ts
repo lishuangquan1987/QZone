@@ -57,7 +57,8 @@ export async function renderPosts(root: HTMLElement, ctx: ViewCtx): Promise<void
     const html = r.posts.map(postRowHTML).join('');
     if (reset) list.innerHTML = html;
     else list.insertAdjacentHTML('beforeend', html);
-    if (r.posts.length) cursor = r.posts[r.posts.length - 1].at;
+    // 游标由服务端下发：带 id 做 tiebreak，同秒发布的多篇不会被跳过
+    cursor = r.hasMore ? r.nextBefore : undefined;
     more.hidden = !r.hasMore;
     root.querySelector('#archive-sub')!.textContent = `共 ${r.total} 篇 · 按${sort === 'popular' ? '阅读量' : '时间'}排序`;
     paintCategories();
@@ -65,7 +66,7 @@ export async function renderPosts(root: HTMLElement, ctx: ViewCtx): Promise<void
       list.innerHTML = `<div class="card empty">
         <div class="empty-mark">${icon('book', 22)}</div>
         <p class="empty-title">这个分类下还没有文章</p>
-        <p class="empty-desc">换个分类，或者写文章新的。</p>
+        <p class="empty-desc">换个分类，或者写一篇新的。</p>
         <a class="btn btn-primary" href="#/write">写文章</a>
       </div>`;
     }

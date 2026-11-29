@@ -1,4 +1,4 @@
-import{m as f,i as g,c as y,p as k,e as c,a as S,l as L}from"./index-BfB-QW1W.js";const M=[{key:"in",label:"谁看过我"},{key:"out",label:"我看过谁"}];async function w(r,$){var b;const d=f(),e=$.params.tab==="out"?"out":"in";r.innerHTML=`<div class="page narrow">
+import{m as f,i as g,c as y,p as k,e as c,a as S,l as L}from"./index-YGhtFubB.js";const M=[{key:"in",label:"谁看过我"},{key:"out",label:"我看过谁"}];async function w(r,$){var b;const d=f(),e=$.params.tab==="out"?"out":"in";r.innerHTML=`<div class="page narrow">
     <header class="page-head">
       <div>
         <p class="page-eyebrow">VISITORS</p>
@@ -12,7 +12,7 @@ import{m as f,i as g,c as y,p as k,e as c,a as S,l as L}from"./index-BfB-QW1W.js
     </nav>
     <div id="visit-list"></div>
   </div>`,r.querySelectorAll("[data-tab]").forEach(t=>{t.addEventListener("click",()=>{location.hash=`#/visitors?tab=${t.dataset.tab}`})});const s=r.querySelector("#visit-list"),u=t=>`<a class="visit-row" href="#/u/${c(t.author.uin)}">
-      ${S(t.author.avatar,t.author.nickname,40,t.author.uin)}
+      ${S(t.author.avatar,t.author.nickname,40)}
       <div class="visit-main">
         <b>${c(t.author.nickname)}</b>
         <span>${e==="in"?"看了":"访问了"} · ${c(t.module)}</span>

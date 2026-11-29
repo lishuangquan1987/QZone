@@ -37,7 +37,7 @@ export async function renderVisitors(root: HTMLElement, ctx: ViewCtx): Promise<v
   const list = root.querySelector<HTMLElement>('#visit-list')!;
   const rowHTML = (v: { author: { uin: string; avatar: string; nickname: string }; module: string; at: string }): string =>
     `<a class="visit-row" href="#/u/${esc(v.author.uin)}">
-      ${avatarHTML(v.author.avatar, v.author.nickname, 40, v.author.uin)}
+      ${avatarHTML(v.author.avatar, v.author.nickname, 40)}
       <div class="visit-main">
         <b>${esc(v.author.nickname)}</b>
         <span>${tab === 'in' ? '看了' : '访问了'} · ${esc(v.module)}</span>

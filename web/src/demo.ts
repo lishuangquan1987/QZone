@@ -513,6 +513,32 @@ type Res = { status: number; body: any };
 const ok = (body: unknown): Res => ({ status: 200, body });
 const bad = (status: number, error: string): Res => ({ status, body: { error } });
 
+/**
+ * 演示模式的游标编码，与 Go 端 `internal/api/cursor.go` 保持同一格式：
+ * `base64url(pinned|views|id)`，时间放在负载里由前端比较。
+ * 之所以不直接用「上一条的 at」当游标：`at` 只到秒，
+ * 同一秒发布的多篇会在翻页时被整组跳过。
+ */
+type DemoCursor = { pinned: number; views: number; at: string; id: number };
+
+function encodeCursor(c: DemoCursor): string {
+  const raw = `${c.pinned}|${c.views}|${c.at}|${c.id}`;
+  return btoa(unescape(encodeURIComponent(raw))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function decodeCursor(raw: string): DemoCursor | null {
+  try {
+    const b64 = raw.replace(/-/g, '+').replace(/_/g, '/');
+    const text = decodeURIComponent(escape(atob(b64)));
+    const parts = text.split('|');
+    if (parts.length !== 4) return null;
+    const [pinned, views, at, id] = parts;
+    return { pinned: Number(pinned), views: Number(views), at, id: Number(id) };
+  } catch {
+    return null;
+  }
+}
+
 function currentUser(): DemoUser | null {
   const uin = localStorage.getItem(SESSION);
   if (!uin) return null;
@@ -821,11 +847,37 @@ export async function demoRequest(path: string, init: RequestInit = {}): Promise
         if (owner) list = list.filter((p) => p.authorId === owner.id);
         if (cat && cat !== '全部') list = list.filter((p) => p.category === cat);
         if (kw) list = list.filter((p) => (p.title + p.content).toLowerCase().includes(kw));
-        list.sort((a, b) => (sort === 'popular' ? b.views - a.views : b.at.localeCompare(a.at)));
+        // 与后端一致：置顶优先 + 时间倒序 + id 兜底；最热按 views。
+        list.sort((a, b) => {
+          if (sort === 'popular') return b.views - a.views || b.at.localeCompare(a.at) || b.id - a.id;
+          return Number(b.pinned) - Number(a.pinned) || b.at.localeCompare(a.at) || b.id - a.id;
+        });
         const total = list.length;
-        if (before) list = list.filter((p) => p.at < before);
+        // 游标是 (pinned|views|id) 不透明串，保证同秒发布的多篇不会翻页时漏掉
+        if (before) {
+          const cur = decodeCursor(before);
+          if (cur) {
+            list = list.filter((p) => {
+              if (sort === 'popular') {
+                return p.views < cur.views || (p.views === cur.views && (p.at < cur.at || (p.at === cur.at && p.id < cur.id)));
+              }
+              const pin = Number(p.pinned);
+              if (pin !== cur.pinned) return pin < cur.pinned;
+              return p.at < cur.at || (p.at === cur.at && p.id < cur.id);
+            });
+          }
+        }
         const page = list.slice(0, limit);
-        return ok({ posts: page.map((p) => postView(p, me)), hasMore: list.length > page.length, total });
+        const hasMore = list.length > page.length;
+        const last = page[page.length - 1];
+        return ok({
+          posts: page.map((p) => postView(p, me)),
+          hasMore,
+          total,
+          nextBefore: hasMore && last ? encodeCursor({
+            pinned: Number(last.pinned), views: last.views, at: last.at, id: last.id,
+          }) : undefined,
+        });
       }
       if (method === 'POST') {
         const b = body();

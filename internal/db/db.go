@@ -68,7 +68,11 @@ func ensurePostsFTS(d *sql.DB) error {
 			INSERT INTO posts_fts(posts_fts, rowid, title, content)
 				VALUES ('delete', old.id, old.title, old.content);
 		END`,
-		`CREATE TRIGGER IF NOT EXISTS posts_fts_update AFTER UPDATE ON posts BEGIN
+		// 只监听正文列。之前写成 AFTER UPDATE ON posts（没有列限定），
+		// 浏览量落库的 `views = views + n` 也会删一次再插一次全文索引：
+		// 6 万字文章的这批 flush 单条要 37ms，纯属白烧。
+		`DROP TRIGGER IF EXISTS posts_fts_update`,
+		`CREATE TRIGGER posts_fts_update AFTER UPDATE OF title, content ON posts BEGIN
 			INSERT INTO posts_fts(posts_fts, rowid, title, content)
 				VALUES ('delete', old.id, old.title, old.content);
 			INSERT INTO posts_fts(rowid, title, content) VALUES (new.id, new.title, new.content);

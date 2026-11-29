@@ -334,7 +334,7 @@ func (s *Server) deleteAlbum(w http.ResponseWriter, r *http.Request, me *ent.Use
 		return
 	}
 	// 整册删除：解除文章 / 资料里的引用，全无引用的照片文件一并回收
-	go s.maybeRemoveMedia(context.Background(), me.ID, photoURLs)
+	go s.maybeRemoveMedia(context.Background(), photoURLs)
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
@@ -378,6 +378,15 @@ func (s *Server) addPhotos(w http.ResponseWriter, r *http.Request, me *ent.User)
 		if !ok {
 			fail(w, http.StatusBadRequest, "照片地址不合法")
 			return
+		}
+		// 站内图片必须是本人上传的：不校验归属的话，任何人都能把别人的
+		// URL 塞进自己的公开相册，借相册的可见性读到原图（越权），
+		// 删相册时还会把别人的文件一起回收掉。
+		if strings.HasPrefix(clean, "/media/") {
+			if ownerUin, _ := uploadOwner(clean); ownerUin != me.Uin {
+				fail(w, http.StatusForbidden, "只能添加自己上传的照片")
+				return
+			}
 		}
 		u = clean
 		b := s.db.Photo.Create().SetAlbum(a).SetURL(u).SetCaption(clip(req.Caption, 60))
@@ -455,7 +464,7 @@ func (s *Server) deletePhoto(w http.ResponseWriter, r *http.Request, me *ent.Use
 		_, _ = upd.SetCover("").Save(ctx)
 	}
 	// 引用清理 + 磁盘回收：文章里还引用着就解除引用，全无引用才删文件
-	go s.maybeRemoveMedia(context.Background(), me.ID, []string{deletedURL})
+	go s.maybeRemoveMedia(context.Background(), []string{deletedURL})
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 

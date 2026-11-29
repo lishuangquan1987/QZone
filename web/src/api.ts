@@ -282,7 +282,7 @@ export const api = {
     Object.entries(q).forEach(([k, v]) => {
       if (v !== undefined && v !== '') qs.set(k, String(v));
     });
-    return get<{ posts: PostView[]; hasMore: boolean; total: number }>(`/api/posts?${qs}`);
+    return get<{ posts: PostView[]; hasMore: boolean; total: number; nextBefore?: string }>(`/api/posts?${qs}`);
   },
   createPost: (body: PostInput) => post<PostView>('/api/posts', body),
   post: (id: number) => get<PostView>(`/api/posts/${id}`),

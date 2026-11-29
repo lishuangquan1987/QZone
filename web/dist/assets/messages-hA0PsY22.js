@@ -1,4 +1,4 @@
-import{i as l,c,o as p,t as v,a as $,e as d,l as M}from"./index-BfB-QW1W.js";const y={like:{icon:"heart",label:"赞",cls:"k-like"},comment:{icon:"message",label:"评论",cls:"k-comment"},guestbook:{icon:"mail",label:"留言",cls:"k-guest"},visit:{icon:"eye",label:"访客",cls:"k-visit"},system:{icon:"bell",label:"系统",cls:"k-system"}};function w(t){return t.target.startsWith("post:")?`#/post/${t.target.split(":")[1]}`:t.target.startsWith("album:")?`#/album/${t.target.split(":")[1]}`:t.target==="guestbook"?"#/guestbook":t.target==="profile"?`#/u/${d(t.from.uin)}`:"#/home"}async function H(t,L){t.innerHTML=`<div class="page narrow">
+import{i as l,c,o as p,t as v,a as $,e as d,l as M}from"./index-YGhtFubB.js";const y={like:{icon:"heart",label:"赞",cls:"k-like"},comment:{icon:"message",label:"评论",cls:"k-comment"},guestbook:{icon:"mail",label:"留言",cls:"k-guest"},visit:{icon:"eye",label:"访客",cls:"k-visit"},system:{icon:"bell",label:"系统",cls:"k-system"}};function w(t){return t.target.startsWith("post:")?`#/post/${t.target.split(":")[1]}`:t.target.startsWith("album:")?`#/album/${t.target.split(":")[1]}`:t.target==="guestbook"?"#/guestbook":t.target==="profile"?`#/u/${d(t.from.uin)}`:"#/home"}async function H(t,L){t.innerHTML=`<div class="page narrow">
     <header class="page-head">
       <div>
         <p class="page-eyebrow">INBOX</p>
@@ -12,7 +12,7 @@ import{i as l,c,o as p,t as v,a as $,e as d,l as M}from"./index-BfB-QW1W.js";con
       <span class="msg-icon ${s.cls}">${l(s.icon,16)}</span>
       <div class="msg-body">
         <div class="msg-line">
-          ${$(e.from.avatar,e.from.nickname,20,e.from.uin)}
+          ${$(e.from.avatar,e.from.nickname,20)}
           <b>${d(e.from.nickname)}</b>
           <span>${d(e.text)}</span>
         </div>
