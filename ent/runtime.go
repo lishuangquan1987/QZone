@@ -5,6 +5,7 @@ package ent
 import (
 	"qzone/ent/album"
 	"qzone/ent/comment"
+	"qzone/ent/follow"
 	"qzone/ent/guestbook"
 	"qzone/ent/notification"
 	"qzone/ent/photo"
@@ -54,6 +55,12 @@ func init() {
 	commentDescCreatedAt := commentFields[4].Descriptor()
 	// comment.DefaultCreatedAt holds the default value on creation for the created_at field.
 	comment.DefaultCreatedAt = commentDescCreatedAt.Default.(func() time.Time)
+	followFields := schema.Follow{}.Fields()
+	_ = followFields
+	// followDescCreatedAt is the schema descriptor for created_at field.
+	followDescCreatedAt := followFields[2].Descriptor()
+	// follow.DefaultCreatedAt holds the default value on creation for the created_at field.
+	follow.DefaultCreatedAt = followDescCreatedAt.Default.(func() time.Time)
 	guestbookFields := schema.Guestbook{}.Fields()
 	_ = guestbookFields
 	// guestbookDescReply is the schema descriptor for reply field.

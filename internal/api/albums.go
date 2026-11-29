@@ -9,6 +9,7 @@ import (
 
 	"qzone/ent"
 	"qzone/ent/album"
+	"qzone/ent/follow"
 	"qzone/ent/photo"
 	"qzone/ent/photolike"
 	"qzone/ent/user"
@@ -146,10 +147,25 @@ func (s *Server) albumViews(ctx context.Context, rows []*ent.Album, viewerID int
 	return out, nil
 }
 
+// listAlbums 列出相册。与文章一样支持三种流：
+//
+//	feed=self（默认）  某人空间的相册
+//	feed=plaza         广场：所有人的公开相册，游客可看
+//	feed=friends       好友动态：我 + 我关注的人的相册（别人的仍限公开）
+//
+// me 为 nil 表示游客，只有 plazza 允许。viewerID 取 0，与文章侧一致：
+// 库里不存在 id=0 的用户，「本人可见」类判断自然全不成立。
 func (s *Server) listAlbums(w http.ResponseWriter, r *http.Request, me *ent.User) {
 	ctx := r.Context()
+	viewerID := 0
+	viewerUin := ""
+	if me != nil {
+		viewerID = me.ID
+		viewerUin = me.Uin
+	}
+
 	owner := me
-	if uin := strings.TrimSpace(r.URL.Query().Get("uin")); uin != "" && uin != me.Uin {
+	if uin := strings.TrimSpace(r.URL.Query().Get("uin")); uin != "" && uin != viewerUin {
 		u, err := s.db.User.Query().Where(user.Uin(uin)).Only(ctx)
 		if err != nil {
 			writeErr(w, err)
@@ -157,17 +173,48 @@ func (s *Server) listAlbums(w http.ResponseWriter, r *http.Request, me *ent.User
 		}
 		owner = u
 	}
-	q := s.db.Album.Query().Where(album.HasOwnerWith(user.ID(owner.ID)))
-	if owner.ID != me.ID {
-		// 与文章一致：不公开列出的相册只能通过链接访问，不进别人的列表
+	ownerID := 0
+	if owner != nil {
+		ownerID = owner.ID
+	}
+	feed := strings.TrimSpace(r.URL.Query().Get("feed"))
+	if feed == "" {
+		feed = "self"
+	}
+
+	q := s.db.Album.Query()
+	switch feed {
+	case "plaza":
 		q = q.Where(album.PrivacyEQ("public"))
+	case "friends":
+		if me == nil {
+			writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "请先登录"})
+			return
+		}
+		q = q.Where(album.Or(
+			album.HasOwnerWith(user.ID(me.ID)),
+			album.And(
+				album.HasOwnerWith(user.HasFollersWith(follow.FollerIDEQ(me.ID))),
+				album.PrivacyEQ("public"),
+			),
+		))
+	default:
+		if ownerID == 0 {
+			writeJSON(w, http.StatusOK, map[string]any{"albums": []albumView{}})
+			return
+		}
+		q = q.Where(album.HasOwnerWith(user.ID(ownerID)))
+		if ownerID != viewerID {
+			// 与文章一致：不公开列出的相册只能通过链接访问，不进别人的列表
+			q = q.Where(album.PrivacyEQ("public"))
+		}
 	}
 	rows, err := q.WithOwner().Order(ent.Desc(album.FieldCreatedAt)).All(ctx)
 	if err != nil {
 		writeErr(w, err)
 		return
 	}
-	views, err := s.albumViews(ctx, rows, me.ID, false)
+	views, err := s.albumViews(ctx, rows, viewerID, false)
 	if err != nil {
 		writeErr(w, err)
 		return

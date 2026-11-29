@@ -75,6 +75,50 @@ var (
 			},
 		},
 	}
+	// FollowsColumns holds the columns for the "follows" table.
+	FollowsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeInt, Increment: true},
+		{Name: "created_at", Type: field.TypeTime},
+		{Name: "foller_id", Type: field.TypeInt},
+		{Name: "folee_id", Type: field.TypeInt},
+	}
+	// FollowsTable holds the schema information for the "follows" table.
+	FollowsTable = &schema.Table{
+		Name:       "follows",
+		Columns:    FollowsColumns,
+		PrimaryKey: []*schema.Column{FollowsColumns[0]},
+		ForeignKeys: []*schema.ForeignKey{
+			{
+				Symbol:     "follows_users_following",
+				Columns:    []*schema.Column{FollowsColumns[2]},
+				RefColumns: []*schema.Column{UsersColumns[0]},
+				OnDelete:   schema.NoAction,
+			},
+			{
+				Symbol:     "follows_users_follers",
+				Columns:    []*schema.Column{FollowsColumns[3]},
+				RefColumns: []*schema.Column{UsersColumns[0]},
+				OnDelete:   schema.NoAction,
+			},
+		},
+		Indexes: []*schema.Index{
+			{
+				Name:    "follow_foller_id_folee_id",
+				Unique:  true,
+				Columns: []*schema.Column{FollowsColumns[2], FollowsColumns[3]},
+			},
+			{
+				Name:    "follow_foller_id_created_at",
+				Unique:  false,
+				Columns: []*schema.Column{FollowsColumns[2], FollowsColumns[1]},
+			},
+			{
+				Name:    "follow_folee_id",
+				Unique:  false,
+				Columns: []*schema.Column{FollowsColumns[3]},
+			},
+		},
+	}
 	// GuestbooksColumns holds the columns for the "guestbooks" table.
 	GuestbooksColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeInt, Increment: true},
@@ -427,6 +471,7 @@ var (
 	Tables = []*schema.Table{
 		AlbumsTable,
 		CommentsTable,
+		FollowsTable,
 		GuestbooksTable,
 		NotificationsTable,
 		PhotosTable,
@@ -443,6 +488,8 @@ func init() {
 	AlbumsTable.ForeignKeys[0].RefTable = UsersTable
 	CommentsTable.ForeignKeys[0].RefTable = PostsTable
 	CommentsTable.ForeignKeys[1].RefTable = UsersTable
+	FollowsTable.ForeignKeys[0].RefTable = UsersTable
+	FollowsTable.ForeignKeys[1].RefTable = UsersTable
 	GuestbooksTable.ForeignKeys[0].RefTable = UsersTable
 	GuestbooksTable.ForeignKeys[1].RefTable = UsersTable
 	NotificationsTable.ForeignKeys[0].RefTable = UsersTable

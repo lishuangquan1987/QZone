@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"qzone/ent"
+	"qzone/ent/album"
 	"qzone/ent/notification"
 	"qzone/ent/photo"
 	"qzone/ent/session"
@@ -94,7 +95,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/users/{uin}/visitors", s.auth(s.visitors))
 	mux.HandleFunc("POST /api/users/{uin}/visit", s.auth(s.recordVisit))
 
-	mux.HandleFunc("GET /api/posts", s.auth(s.listPosts))
+	mux.HandleFunc("GET /api/posts", s.authOptional(s.listPosts))
 	mux.HandleFunc("POST /api/posts", s.auth(s.createPost))
 	mux.HandleFunc("GET /api/posts/{id}", s.auth(s.getPost))
 	mux.HandleFunc("PATCH /api/posts/{id}", s.auth(s.updatePost))
@@ -103,7 +104,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/posts/{id}/comments", s.auth(s.commentPost))
 	mux.HandleFunc("DELETE /api/posts/{id}/comments/{cid}", s.auth(s.deleteComment))
 
-	mux.HandleFunc("GET /api/albums", s.auth(s.listAlbums))
+	mux.HandleFunc("GET /api/albums", s.authOptional(s.listAlbums))
 	mux.HandleFunc("POST /api/albums", s.auth(s.createAlbum))
 	mux.HandleFunc("GET /api/albums/{id}", s.auth(s.getAlbum))
 	mux.HandleFunc("PATCH /api/albums/{id}", s.auth(s.updateAlbum))
@@ -118,6 +119,14 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/guestbook/{id}/reply", s.auth(s.replyGuestbook))
 
 	mux.HandleFunc("GET /api/notifications", s.auth(s.listNotifications))
+
+	// 关注关系。写操作要登录；列表与状态查询允许游客（广场里点他人主页
+	// 时也要能显示关注数，不该因为没登录就整块空掉）。
+	mux.HandleFunc("POST /api/users/{uin}/follow", s.auth(s.followUser))
+	mux.HandleFunc("DELETE /api/users/{uin}/follow", s.auth(s.unfollowUser))
+	mux.HandleFunc("GET /api/users/{uin}/follow/state", s.authOptional(s.followState))
+	mux.HandleFunc("GET /api/following", s.authOptional(s.listFollowing))
+	mux.HandleFunc("GET /api/follers", s.authOptional(s.listFollers))
 	mux.HandleFunc("POST /api/notifications/read", s.auth(s.readNotifications))
 	mux.HandleFunc("GET /api/search", s.auth(s.search))
 	mux.HandleFunc("GET /api/music/library", s.auth(s.musicLibrary))
@@ -236,6 +245,16 @@ func (s *Server) auth(fn authed) http.HandlerFunc {
 			return
 		}
 		fn(w, r, u)
+	}
+}
+
+// authOptional 允许游客访问：有有效会话就带出登录用户，没有则传 nil。
+//
+// 只给广场这类「公开内容阅读」用。处理器必须能接受 nil（内部把
+// viewerID 当 0 处理），不要拿它去包写操作——写操作没有登录人可归属。
+func (s *Server) authOptional(fn authed) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		fn(w, r, s.currentUser(r))
 	}
 }
 
@@ -442,6 +461,20 @@ func (s *Server) mediaVisible(ctx context.Context, url string, viewer int) bool 
 	// 文章插图上传后不强制入相册，只看相册的话作者写进正文的图对访客永远是 403。
 	if s.postReferencesMedia(ctx, url, viewer) {
 		return true
+	}
+
+	// 相册封面：种子数据与用户都可能只设封面路径、不建 Photo 记录，
+	// 于是上面那轮「按 Photo 找相册」查不到，封面图对外就永远 403。
+	// 广场展示相册时这个问题会直接显形（封面破图），所以要单独认这一项：
+	// 只要该图是某个「当前 viewer 看得到」的相册的封面，就放行。
+	covers, err := s.db.Album.Query().Where(album.CoverEQ(url)).All(ctx)
+	if err != nil && !ent.IsNotFound(err) {
+		return false
+	}
+	for _, a := range covers {
+		if visible(a.Privacy, a.OwnerID, viewer) {
+			return true
+		}
 	}
 
 	// 头像、封面、背景音乐本来就是公开素材

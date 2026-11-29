@@ -52,10 +52,37 @@ export function featuredHTML(p: PostView): string {
 }
 
 /** 列表行：左侧文字 + 右侧缩略图。 */
+/** 作者行：只在跨作者的流（广场 / 好友动态）里显示。 */
+export function authorLineHTML(p: PostView): string {
+  const a = p.author;
+  return `<a class="post-author" href="#/u/${esc(a.uin)}">
+    ${avatarHTML(a.avatar, a.nickname, 22)}
+    <span>${esc(a.nickname)}</span>
+    <i>@${esc(a.uin)}</i>
+  </a>`;
+}
+
 export function postRowHTML(p: PostView): string {
+  return postRowInner(p, false);
+}
+
+/**
+ * 带作者行的文章卡：广场与好友动态用。
+ *
+ * 单开一个函数而不是给 postRowHTML 加可选参数——写成
+ * `arr.map(postRowHTML)` 时 map 会把**索引**当第二个参数传进去，
+ * 撞上那个 options 参数（实测类型检查报的就是这个）。
+ * 单独命名既躲开这个坑，也让调用处一眼看出「这条流要显示作者」。
+ */
+export function postRowWithAuthorHTML(p: PostView): string {
+  return postRowInner(p, true);
+}
+
+function postRowInner(p: PostView, showAuthor: boolean): string {
   const cover = p.cover || p.images[0] || '';
   return `<article class="post-row" data-post="${p.id}">
     <div class="post-row-body">
+      ${showAuthor ? authorLineHTML(p) : ''}
       <div class="post-kicker">
         ${p.pinned ? `<span class="pill pill-pin">${icon('pin', 11)}置顶</span>` : ''}
         ${categoryPill(p.category)}

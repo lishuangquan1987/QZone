@@ -146,9 +146,23 @@ print("=" * 70)
 print("1) 鉴权边界：未登录 / 越权")
 print("=" * 70)
 anon = Client()
-for p in ["/api/bootstrap", "/api/posts", "/api/albums", "/api/guestbook", "/api/notifications"]:
+# 这些接口必须登录
+for p in ["/api/bootstrap", "/api/guestbook", "/api/notifications"]:
     st, _ = anon.json("GET", p)
     (ok if st == 401 else bad)(f"未登录 {p} → 401", str(st))
+
+# 广场类只读接口对游客开放（feed=plaza 是公开内容）。
+# 注意不是「无条件开放」：默认 feed=self 仍要求登录，因为要看「某人空间」
+# 得先知道是谁；游客态那边 ownerID 为 0，返回空集。
+for p, want in [("/api/posts?feed=plaza", 200), ("/api/albums?feed=plaza", 200),
+                ("/api/posts", 200), ("/api/albums", 200)]:
+    st, _ = anon.json("GET", p)
+    (ok if st == want else bad)(f"游客 {p} → {want}", str(st))
+
+# 好友动态对游客必须拒绝
+st, _ = anon.json("GET", "/api/posts?feed=friends")
+(ok if st == 401 else bad)("游客 /api/posts?feed=friends → 401", str(st))
+
 st, _ = anon.json("GET", "/api/auth/session")
 ok("未登录 session 返回 authenticated=false", str(st)) if st == 200 else bad("session", str(st))
 

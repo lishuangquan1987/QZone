@@ -4,7 +4,7 @@ import { me } from '../state';
 import { avatarHTML, bindLightbox, esc, icon, skeleton, toast } from '../ui';
 import type { ViewCtx } from '../types';
 
-/** 他人主页：档案 + 公开文章。 */
+/** 他人主页：档案 + 公开文章 + 关注。 */
 export async function renderSpace(root: HTMLElement, ctx: ViewCtx): Promise<void> {
   const uin = ctx.params.uin ?? '';
   const mine = me();
@@ -14,7 +14,10 @@ export async function renderSpace(root: HTMLElement, ctx: ViewCtx): Promise<void
   }
 
   root.innerHTML = `<div class="page"><div class="card reading">正在打开 ${esc(uin)} 的空间…</div></div>`;
-  const { user: u } = await api.user(uin);
+  const [{ user: u }, st] = await Promise.all([
+    api.user(uin),
+    api.followState(uin).catch(() => null),
+  ]);
   void api.visit(u.uin, '主页').catch(() => undefined);
 
   root.innerHTML = `<div class="page">
@@ -30,9 +33,17 @@ export async function renderSpace(root: HTMLElement, ctx: ViewCtx): Promise<void
             <span><b>${u.posts}</b>文章</span>
             <span><b>${u.photos}</b>照片</span>
             <span><b>${u.visitCount.toLocaleString()}</b>访问</span>
+            <a class="stat-link" href="#/follow?tab=following&whose=${esc(u.uin)}">
+              <b id="n-following">${st ? st.targetFollowing : '—'}</b>关注</a>
+            <a class="stat-link" href="#/follow?tab=follers&whose=${esc(u.uin)}">
+              <b id="n-follers">${st ? st.targetFollers : '—'}</b>粉丝</a>
           </div>
         </div>
         <div class="hero-actions">
+          <button class="btn ${st?.following ? 'btn-ghost' : 'btn-primary'}" id="follow-btn"
+            data-on="${st?.following ? '1' : '0'}">
+            ${st?.following ? `${icon('check', 15)} 已关注` : `${icon('plus', 15)} 关注`}
+          </button>
           <a class="btn btn-primary" href="#/guestbook?uin=${esc(u.uin)}">${icon('mail', 15)} 留言</a>
           <a class="btn btn-ghost" href="#/search?q=${encodeURIComponent(u.nickname)}">${icon('search', 15)} 搜索</a>
         </div>
@@ -45,6 +56,32 @@ export async function renderSpace(root: HTMLElement, ctx: ViewCtx): Promise<void
     </div>
     <div id="space-posts">${skeleton(2)}</div>
   </div>`;
+
+  // 关注按钮：切换后同步刷新两侧计数，不必整页重载
+  const followBtn = root.querySelector<HTMLButtonElement>('#follow-btn');
+  if (followBtn && st) {
+    followBtn.addEventListener('click', async () => {
+      const on = followBtn.dataset.on === '1';
+      followBtn.disabled = true;
+      try {
+        const next = on ? await api.unfollow(u.uin) : await api.follow(u.uin);
+        followBtn.dataset.on = next.following ? '1' : '0';
+        followBtn.className = `btn ${next.following ? 'btn-ghost' : 'btn-primary'}`;
+        followBtn.innerHTML = next.following
+          ? `${icon('check', 15)} 已关注`
+          : `${icon('plus', 15)} 关注`;
+        const nf = root.querySelector('#n-following');
+        const nr = root.querySelector('#n-follers');
+        if (nf) nf.textContent = String(next.targetFollowing);
+        if (nr) nr.textContent = String(next.targetFollers);
+        toast(next.following ? '已关注，他的新动态会出现在好友动态里' : '已取消关注');
+      } catch (err) {
+        toast((err as Error).message || '操作失败');
+      } finally {
+        followBtn.disabled = false;
+      }
+    });
+  }
 
   bindLightbox(root);
   const box = root.querySelector<HTMLElement>('#space-posts')!;

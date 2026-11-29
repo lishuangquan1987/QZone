@@ -100,14 +100,24 @@ ok("通配符 _ 不命中全站", f"{n7} 篇（应为 0）")
 if n7 != 0:
     bad("下划线通配符透传了", f"返回 {n7} 篇")
 
-# 6) 两入口结果一致
+# 6) 两入口在公开内容上一致
+#
+# /api/search 只搜公开内容；/api/posts 在**自己的空间**里连私密一起搜。
+# 所以两者在「自己有非公开内容」时数字必然不同，这不是缺陷——
+# 搜索页是给访客看的全站搜索，归档页是自己的空间视图。
+# 比一致性只能比公开那部分，故先取回 posts 的结果自己滤一遍公开。
+# 比集合而不是条数：搜索页硬限 12 条（那是产品设定），
+# 归档页取 50 条，条数天然不同。要看的是「两边找到的是同一批文章」。
 st, r1 = req("GET", f"/api/search?q={urllib.parse.quote(MARK)}")
-st2, r2 = req("GET", f"/api/posts?uin=294388344&q={urllib.parse.quote(MARK)}")
-n_a = len(r1.get("posts", [])) if isinstance(r1, dict) else -1
-n_b = len(r2.get("posts", [])) if isinstance(r2, dict) else -1
-ok("两个搜索入口结果一致", f"search={n_a} posts={n_b}")
-if n_a != n_b:
-    bad("两入口结果不一致", f"{n_a} vs {n_b}")
+st2, r2 = req("GET", f"/api/posts?uin=294388344&q={urllib.parse.quote(MARK)}&limit=50")
+ids_a = {x["id"] for x in r1.get("posts", [])} if isinstance(r1, dict) else set()
+pub_b = [x for x in r2.get("posts", []) if x.get("visibility") == "public"] if isinstance(r2, dict) else []
+ids_b = {x["id"] for x in pub_b}
+# 搜索侧受 12 条上限，只要它的结果全部能在归档侧找到即可（子集关系）
+extra = ids_a - ids_b
+ok("两入口找到的是同一批文章", f"search={len(ids_a)} posts={len(ids_b)} 差异={len(extra)}")
+if extra:
+    bad("搜索出现了归档侧没有的篇", str(sorted(extra)[:5]))
 
 print()
 print(f"汇总：{len(PASS)} 通过 / {len(FAIL)} 失败")

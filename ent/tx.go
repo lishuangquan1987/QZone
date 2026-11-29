@@ -16,6 +16,8 @@ type Tx struct {
 	Album *AlbumClient
 	// Comment is the client for interacting with the Comment builders.
 	Comment *CommentClient
+	// Follow is the client for interacting with the Follow builders.
+	Follow *FollowClient
 	// Guestbook is the client for interacting with the Guestbook builders.
 	Guestbook *GuestbookClient
 	// Notification is the client for interacting with the Notification builders.
@@ -167,6 +169,7 @@ func (tx *Tx) Client() *Client {
 func (tx *Tx) init() {
 	tx.Album = NewAlbumClient(tx.config)
 	tx.Comment = NewCommentClient(tx.config)
+	tx.Follow = NewFollowClient(tx.config)
 	tx.Guestbook = NewGuestbookClient(tx.config)
 	tx.Notification = NewNotificationClient(tx.config)
 	tx.Photo = NewPhotoClient(tx.config)

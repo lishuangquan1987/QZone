@@ -316,16 +316,21 @@ User ─┬─< Post ─< Comment
 | POST | `/api/users/me/signin` | 每日签到 |
 | GET | `/api/users/{uin}/visitors?mode=in\|out` | 访客（仅主人） |
 | POST | `/api/users/{uin}/visit` | 记录足迹 |
-| GET/POST | `/api/posts` | 文章列表 / 新建 |
+| GET/POST | `/api/posts` | 文章列表 / 新建。列表带 `feed=self\|plaza\|friends`（见下） |
 | GET/PATCH/DELETE | `/api/posts/{id}` | 详情（浏览量+1）/ 修改 / 删除 |
 | POST | `/api/posts/{id}/like` | 点赞切换 |
 | POST | `/api/posts/{id}/comments` | 评论 |
 | DELETE | `/api/posts/{id}/comments/{cid}` | 删除评论 |
-| GET/POST | `/api/albums` | 相册列表 / 新建 |
+| GET/POST | `/api/albums` | 相册列表 / 新建。列表同样支持 `feed` |
 | GET/DELETE | `/api/albums/{id}` | 详情 / 删除 |
 | POST | `/api/albums/{id}/photos` | 批量添加照片 |
 | DELETE | `/api/albums/{id}/photos/{pid}` | 删除照片 |
 | POST | `/api/photos/{id}/like` | 照片点赞 |
+| POST | `/api/users/{uin}/follow` | 关注某人（幂等） |
+| DELETE | `/api/users/{uin}/follow` | 取关（幂等） |
+| GET | `/api/users/{uin}/follow/state` | 关注状态与两侧计数（游客可调） |
+| GET | `/api/following?whose=` | 我关注的人；带 whose 看他的 |
+| GET | `/api/follers?whose=` | 关注我的人；带 whose 看他的 |
 | GET/POST | `/api/guestbook` | 留言列表 / 发表 |
 | POST | `/api/guestbook/{id}/reply` | 主人回复 |
 | GET | `/api/notifications` | 消息中心 |
@@ -336,6 +341,23 @@ User ─┬─< Post ─< Comment
 | GET | `/api/music/stream?mid=` | 曲库音源：服务端换 vkey 后同源转发（支持 Range）；`?u=` 兼容旧版白名单直链 |
 | GET | `/healthz` | 探活：数据库可读返回 200 |
 | GET | `/media/<路径>?w=480` | 缩略图，宽度只接受 240 / 400 / 480 / 800；不支持的类型回退原图 |
+
+### 内容流（`feed`）
+
+`/api/posts` 与 `/api/albums` 共用同一个 `feed` 参数，三种流走同一套游标与排序：
+
+| feed | 含义 | 谁可访问 |
+| --- | --- | --- |
+| `self`（默认） | 某个人空间的归档；带 `uin` 看别人，仅公开可见 | 游客可看公开部分 |
+| `plaza` | 广场：所有人的公开内容 | **游客可看** |
+| `friends` | 好友动态：我自己 + 我关注的人 | 需登录 |
+
+关注语义与微博一致：**单向**。我关注你就能在好友动态里看到你，你不必回关。
+别人的私密内容不会因为被关注而带出来（只出公开的），自己的私密则照常出现在
+自己的好友动态里。
+
+> `plaza` 不按置顶排序——置顶是「某人给自己空间排序」的私意，在跨作者的公共流里
+> 会让某人的置顶长期霸占首屏。翻页条件也跟着排序键走，改排序时必须同步改游标条件。
 
 ---
 

@@ -10,6 +10,9 @@ const ROUTES = [
   ['albums', '#/albums'], ['album', '#/album/1'], ['guestbook', '#/guestbook'],
   ['messages', '#/messages'], ['visitors', '#/visitors'], ['search', '#/search?q=西湖'],
   ['settings', '#/settings'], ['space', '#/u/linwan'], ['about', '#/about'], ['write', '#/write'],
+  ['plaza', '#/plaza'], ['plaza-albums', '#/plaza?tab=albums'],
+  ['friends', '#/friends'], ['follow-following', '#/follow'],
+  ['follow-follers', '#/follow?tab=follers'],
 ];
 
 (async () => {

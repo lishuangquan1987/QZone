@@ -12,6 +12,24 @@ export interface Brief {
   vip: number;
 }
 
+/** 关注状态。计数都带主语：target 是主页主人，viewer 是浏览者自己。 */
+export interface FollowState {
+  following: boolean; // 我关注了他
+  folledBy: boolean; // 他关注了我
+  mutual: boolean;
+  targetFollowing: number; // 他关注了多少人
+  targetFollers: number; // 多少人关注他
+  viewerFollowing: number; // 我关注了多少人
+  viewerFollers: number; // 多少人关注我
+}
+
+/** 关注 / 粉丝列表的一行。 */
+export interface FollowUser {
+  user: Brief;
+  at: string;
+  mutual: boolean;
+}
+
 export interface UserView {
   id: number;
   uin: string;
@@ -277,7 +295,7 @@ export const api = {
   visit: (uin: string, module: string) =>
     post<{ ok: boolean }>(`/api/users/${encodeURIComponent(uin)}/visit`, { module }),
 
-  posts: (q: { uin?: string; q?: string; category?: string; before?: string; limit?: number; sort?: string }) => {
+  posts: (q: { uin?: string; q?: string; category?: string; before?: string; limit?: number; sort?: string; feed?: string }) => {
     const qs = new URLSearchParams();
     Object.entries(q).forEach(([k, v]) => {
       if (v !== undefined && v !== '') qs.set(k, String(v));
@@ -293,8 +311,29 @@ export const api = {
     post<CommentView>(`/api/posts/${id}/comments`, { content, replyTo }),
   deleteComment: (id: number, cid: number) => del<{ ok: boolean }>(`/api/posts/${id}/comments/${cid}`),
 
-  albums: (uin?: string) =>
-    get<{ albums: AlbumView[] }>(`/api/albums${uin ? `?uin=${encodeURIComponent(uin)}` : ''}`),
+  // ---------- 关注 ----------
+  followState: (uin: string) =>
+    get<FollowState>(`/api/users/${encodeURIComponent(uin)}/follow/state`),
+  follow: (uin: string) =>
+    post<FollowState>(`/api/users/${encodeURIComponent(uin)}/follow`),
+  unfollow: (uin: string) =>
+    del<FollowState>(`/api/users/${encodeURIComponent(uin)}/follow`),
+  following: (whose?: string) =>
+    get<{ users: FollowUser[]; hasMore: boolean; nextBefore?: string }>(
+      `/api/following${whose ? `?whose=${encodeURIComponent(whose)}` : ''}`
+    ),
+  follers: (whose?: string) =>
+    get<{ users: FollowUser[]; hasMore: boolean; nextBefore?: string }>(
+      `/api/follers${whose ? `?whose=${encodeURIComponent(whose)}` : ''}`
+    ),
+
+  albums: (uin?: string, feed?: string) => {
+    const qs = new URLSearchParams();
+    if (uin) qs.set('uin', uin);
+    if (feed) qs.set('feed', feed);
+    const tail = String(qs);
+    return get<{ albums: AlbumView[] }>(`/api/albums${tail ? `?${tail}` : ''}`);
+  },
   album: (id: number) => get<AlbumView>(`/api/albums/${id}`),
   updateAlbum: (id: number, body: { name?: string; description?: string; privacy?: string }) =>
     patch<AlbumView>(`/api/albums/${id}`, body),

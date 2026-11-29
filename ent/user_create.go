@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"qzone/ent/album"
 	"qzone/ent/comment"
+	"qzone/ent/follow"
 	"qzone/ent/guestbook"
 	"qzone/ent/notification"
 	"qzone/ent/photolike"
@@ -422,6 +423,36 @@ func (_c *UserCreate) AddPhotoLikes(v ...*PhotoLike) *UserCreate {
 		ids[i] = v[i].ID
 	}
 	return _c.AddPhotoLikeIDs(ids...)
+}
+
+// AddFollowingIDs adds the "following" edge to the Follow entity by IDs.
+func (_c *UserCreate) AddFollowingIDs(ids ...int) *UserCreate {
+	_c.mutation.AddFollowingIDs(ids...)
+	return _c
+}
+
+// AddFollowing adds the "following" edges to the Follow entity.
+func (_c *UserCreate) AddFollowing(v ...*Follow) *UserCreate {
+	ids := make([]int, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _c.AddFollowingIDs(ids...)
+}
+
+// AddFollerIDs adds the "follers" edge to the Follow entity by IDs.
+func (_c *UserCreate) AddFollerIDs(ids ...int) *UserCreate {
+	_c.mutation.AddFollerIDs(ids...)
+	return _c
+}
+
+// AddFollers adds the "follers" edges to the Follow entity.
+func (_c *UserCreate) AddFollers(v ...*Follow) *UserCreate {
+	ids := make([]int, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _c.AddFollerIDs(ids...)
 }
 
 // AddReceivedVisitIDs adds the "received_visits" edge to the Visit entity by IDs.
@@ -916,6 +947,38 @@ func (_c *UserCreate) createSpec() (*User, *sqlgraph.CreateSpec) {
 			Bidi:    false,
 			Target: &sqlgraph.EdgeTarget{
 				IDSpec: sqlgraph.NewFieldSpec(photolike.FieldID, field.TypeInt),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges = append(_spec.Edges, edge)
+	}
+	if nodes := _c.mutation.FollowingIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   user.FollowingTable,
+			Columns: []string{user.FollowingColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(follow.FieldID, field.TypeInt),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges = append(_spec.Edges, edge)
+	}
+	if nodes := _c.mutation.FollersIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   user.FollersTable,
+			Columns: []string{user.FollersColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(follow.FieldID, field.TypeInt),
 			},
 		}
 		for _, k := range nodes {

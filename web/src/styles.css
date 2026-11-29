@@ -1776,3 +1776,61 @@ html[data-appearance='dark'] .pill.cat { background: hsl(var(--cat, 40) 26% 19%)
 
 /* ---------- 游标分页「加载更多」 ---------- */
 .load-more { display: flex; justify-content: center; padding: 14px 0 4px; }
+
+/* ---------- 广场 / 好友动态 ---------- */
+
+/* 页内切页（动态 / 相册）与关注页（关注 / 粉丝）共用一套外观 */
+.feed-tabs { display: flex; gap: 6px; margin: 4px 0 16px; border-bottom: 1px solid var(--line); }
+.feed-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 14px;
+  font-size: 13px;
+  color: var(--ink-soft);
+  border: 0;
+  background: none;
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+  transition: color 0.16s ease, border-color 0.16s ease;
+}
+.feed-tab:hover { color: var(--ink); }
+.feed-tab.active { color: var(--ink); border-bottom-color: var(--accent); font-weight: 600; }
+
+/* 跨作者的流里，卡片顶部要标明作者 */
+.post-author {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 8px;
+  font-size: 12.5px;
+  color: var(--ink-soft);
+  text-decoration: none;
+}
+.post-author:hover { color: var(--ink); }
+.post-author span { font-weight: 600; }
+.post-author i { font-style: normal; opacity: 0.6; }
+.post-author img { border-radius: 50%; object-fit: cover; }
+
+/* 主页里的两枚关注/粉丝数，可点进列表 */
+.stat-link { display: inline-flex; align-items: baseline; gap: 5px; font-size: 12px; opacity: 0.85; color: inherit; text-decoration: none; }
+.stat-link:hover { opacity: 1; }
+.stat-link b { font-size: 19px; font-weight: 600; }
+
+/* 关注 / 粉丝列表 */
+.people-list { display: flex; flex-direction: column; gap: 2px; }
+.person-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 4px;
+  border-bottom: 1px solid var(--line);
+}
+.person-row:last-child { border-bottom: 0; }
+.person-main { display: flex; align-items: center; gap: 11px; flex: 1; min-width: 0; text-decoration: none; color: inherit; }
+.person-main img { border-radius: 50%; object-fit: cover; flex-shrink: 0; }
+.person-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.person-text b { font-size: 13.5px; font-weight: 600; }
+.person-text i { font-style: normal; font-size: 11.5px; color: var(--ink-soft); opacity: 0.75; }
+.person-main:hover .person-text b { text-decoration: underline; }

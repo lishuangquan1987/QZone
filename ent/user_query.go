@@ -9,6 +9,7 @@ import (
 	"math"
 	"qzone/ent/album"
 	"qzone/ent/comment"
+	"qzone/ent/follow"
 	"qzone/ent/guestbook"
 	"qzone/ent/notification"
 	"qzone/ent/photolike"
@@ -39,6 +40,8 @@ type UserQuery struct {
 	withGuestbookEntries  *GuestbookQuery
 	withPostLikes         *PostLikeQuery
 	withPhotoLikes        *PhotoLikeQuery
+	withFollowing         *FollowQuery
+	withFollers           *FollowQuery
 	withReceivedVisits    *VisitQuery
 	withVisits            *VisitQuery
 	withNotifications     *NotificationQuery
@@ -227,6 +230,50 @@ func (_q *UserQuery) QueryPhotoLikes() *PhotoLikeQuery {
 			sqlgraph.From(user.Table, user.FieldID, selector),
 			sqlgraph.To(photolike.Table, photolike.FieldID),
 			sqlgraph.Edge(sqlgraph.O2M, false, user.PhotoLikesTable, user.PhotoLikesColumn),
+		)
+		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
+		return fromU, nil
+	}
+	return query
+}
+
+// QueryFollowing chains the current query on the "following" edge.
+func (_q *UserQuery) QueryFollowing() *FollowQuery {
+	query := (&FollowClient{config: _q.config}).Query()
+	query.path = func(ctx context.Context) (fromU *sql.Selector, err error) {
+		if err := _q.prepareQuery(ctx); err != nil {
+			return nil, err
+		}
+		selector := _q.sqlQuery(ctx)
+		if err := selector.Err(); err != nil {
+			return nil, err
+		}
+		step := sqlgraph.NewStep(
+			sqlgraph.From(user.Table, user.FieldID, selector),
+			sqlgraph.To(follow.Table, follow.FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, false, user.FollowingTable, user.FollowingColumn),
+		)
+		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
+		return fromU, nil
+	}
+	return query
+}
+
+// QueryFollers chains the current query on the "follers" edge.
+func (_q *UserQuery) QueryFollers() *FollowQuery {
+	query := (&FollowClient{config: _q.config}).Query()
+	query.path = func(ctx context.Context) (fromU *sql.Selector, err error) {
+		if err := _q.prepareQuery(ctx); err != nil {
+			return nil, err
+		}
+		selector := _q.sqlQuery(ctx)
+		if err := selector.Err(); err != nil {
+			return nil, err
+		}
+		step := sqlgraph.NewStep(
+			sqlgraph.From(user.Table, user.FieldID, selector),
+			sqlgraph.To(follow.Table, follow.FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, false, user.FollersTable, user.FollersColumn),
 		)
 		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
 		return fromU, nil
@@ -543,6 +590,8 @@ func (_q *UserQuery) Clone() *UserQuery {
 		withGuestbookEntries:  _q.withGuestbookEntries.Clone(),
 		withPostLikes:         _q.withPostLikes.Clone(),
 		withPhotoLikes:        _q.withPhotoLikes.Clone(),
+		withFollowing:         _q.withFollowing.Clone(),
+		withFollers:           _q.withFollers.Clone(),
 		withReceivedVisits:    _q.withReceivedVisits.Clone(),
 		withVisits:            _q.withVisits.Clone(),
 		withNotifications:     _q.withNotifications.Clone(),
@@ -628,6 +677,28 @@ func (_q *UserQuery) WithPhotoLikes(opts ...func(*PhotoLikeQuery)) *UserQuery {
 		opt(query)
 	}
 	_q.withPhotoLikes = query
+	return _q
+}
+
+// WithFollowing tells the query-builder to eager-load the nodes that are connected to
+// the "following" edge. The optional arguments are used to configure the query builder of the edge.
+func (_q *UserQuery) WithFollowing(opts ...func(*FollowQuery)) *UserQuery {
+	query := (&FollowClient{config: _q.config}).Query()
+	for _, opt := range opts {
+		opt(query)
+	}
+	_q.withFollowing = query
+	return _q
+}
+
+// WithFollers tells the query-builder to eager-load the nodes that are connected to
+// the "follers" edge. The optional arguments are used to configure the query builder of the edge.
+func (_q *UserQuery) WithFollers(opts ...func(*FollowQuery)) *UserQuery {
+	query := (&FollowClient{config: _q.config}).Query()
+	for _, opt := range opts {
+		opt(query)
+	}
+	_q.withFollers = query
 	return _q
 }
 
@@ -764,7 +835,7 @@ func (_q *UserQuery) sqlAll(ctx context.Context, hooks ...queryHook) ([]*User, e
 	var (
 		nodes       = []*User{}
 		_spec       = _q.querySpec()
-		loadedTypes = [12]bool{
+		loadedTypes = [14]bool{
 			_q.withPosts != nil,
 			_q.withComments != nil,
 			_q.withAlbums != nil,
@@ -772,6 +843,8 @@ func (_q *UserQuery) sqlAll(ctx context.Context, hooks ...queryHook) ([]*User, e
 			_q.withGuestbookEntries != nil,
 			_q.withPostLikes != nil,
 			_q.withPhotoLikes != nil,
+			_q.withFollowing != nil,
+			_q.withFollers != nil,
 			_q.withReceivedVisits != nil,
 			_q.withVisits != nil,
 			_q.withNotifications != nil,
@@ -843,6 +916,20 @@ func (_q *UserQuery) sqlAll(ctx context.Context, hooks ...queryHook) ([]*User, e
 		if err := _q.loadPhotoLikes(ctx, query, nodes,
 			func(n *User) { n.Edges.PhotoLikes = []*PhotoLike{} },
 			func(n *User, e *PhotoLike) { n.Edges.PhotoLikes = append(n.Edges.PhotoLikes, e) }); err != nil {
+			return nil, err
+		}
+	}
+	if query := _q.withFollowing; query != nil {
+		if err := _q.loadFollowing(ctx, query, nodes,
+			func(n *User) { n.Edges.Following = []*Follow{} },
+			func(n *User, e *Follow) { n.Edges.Following = append(n.Edges.Following, e) }); err != nil {
+			return nil, err
+		}
+	}
+	if query := _q.withFollers; query != nil {
+		if err := _q.loadFollers(ctx, query, nodes,
+			func(n *User) { n.Edges.Follers = []*Follow{} },
+			func(n *User, e *Follow) { n.Edges.Follers = append(n.Edges.Follers, e) }); err != nil {
 			return nil, err
 		}
 	}
@@ -1089,6 +1176,66 @@ func (_q *UserQuery) loadPhotoLikes(ctx context.Context, query *PhotoLikeQuery, 
 		node, ok := nodeids[fk]
 		if !ok {
 			return fmt.Errorf(`unexpected referenced foreign-key "user_id" returned %v for node %v`, fk, n.ID)
+		}
+		assign(node, n)
+	}
+	return nil
+}
+func (_q *UserQuery) loadFollowing(ctx context.Context, query *FollowQuery, nodes []*User, init func(*User), assign func(*User, *Follow)) error {
+	fks := make([]driver.Value, 0, len(nodes))
+	nodeids := make(map[int]*User)
+	for i := range nodes {
+		fks = append(fks, nodes[i].ID)
+		nodeids[nodes[i].ID] = nodes[i]
+		if init != nil {
+			init(nodes[i])
+		}
+	}
+	if len(query.ctx.Fields) > 0 {
+		query.ctx.AppendFieldOnce(follow.FieldFollerID)
+	}
+	query.Where(predicate.Follow(func(s *sql.Selector) {
+		s.Where(sql.InValues(s.C(user.FollowingColumn), fks...))
+	}))
+	neighbors, err := query.All(ctx)
+	if err != nil {
+		return err
+	}
+	for _, n := range neighbors {
+		fk := n.FollerID
+		node, ok := nodeids[fk]
+		if !ok {
+			return fmt.Errorf(`unexpected referenced foreign-key "foller_id" returned %v for node %v`, fk, n.ID)
+		}
+		assign(node, n)
+	}
+	return nil
+}
+func (_q *UserQuery) loadFollers(ctx context.Context, query *FollowQuery, nodes []*User, init func(*User), assign func(*User, *Follow)) error {
+	fks := make([]driver.Value, 0, len(nodes))
+	nodeids := make(map[int]*User)
+	for i := range nodes {
+		fks = append(fks, nodes[i].ID)
+		nodeids[nodes[i].ID] = nodes[i]
+		if init != nil {
+			init(nodes[i])
+		}
+	}
+	if len(query.ctx.Fields) > 0 {
+		query.ctx.AppendFieldOnce(follow.FieldFoleeID)
+	}
+	query.Where(predicate.Follow(func(s *sql.Selector) {
+		s.Where(sql.InValues(s.C(user.FollersColumn), fks...))
+	}))
+	neighbors, err := query.All(ctx)
+	if err != nil {
+		return err
+	}
+	for _, n := range neighbors {
+		fk := n.FoleeID
+		node, ok := nodeids[fk]
+		if !ok {
+			return fmt.Errorf(`unexpected referenced foreign-key "folee_id" returned %v for node %v`, fk, n.ID)
 		}
 		assign(node, n)
 	}

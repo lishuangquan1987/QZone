@@ -74,6 +74,10 @@ const (
 	EdgePostLikes = "post_likes"
 	// EdgePhotoLikes holds the string denoting the photo_likes edge name in mutations.
 	EdgePhotoLikes = "photo_likes"
+	// EdgeFollowing holds the string denoting the following edge name in mutations.
+	EdgeFollowing = "following"
+	// EdgeFollers holds the string denoting the follers edge name in mutations.
+	EdgeFollers = "follers"
 	// EdgeReceivedVisits holds the string denoting the received_visits edge name in mutations.
 	EdgeReceivedVisits = "received_visits"
 	// EdgeVisits holds the string denoting the visits edge name in mutations.
@@ -135,6 +139,20 @@ const (
 	PhotoLikesInverseTable = "photo_likes"
 	// PhotoLikesColumn is the table column denoting the photo_likes relation/edge.
 	PhotoLikesColumn = "user_id"
+	// FollowingTable is the table that holds the following relation/edge.
+	FollowingTable = "follows"
+	// FollowingInverseTable is the table name for the Follow entity.
+	// It exists in this package in order to avoid circular dependency with the "follow" package.
+	FollowingInverseTable = "follows"
+	// FollowingColumn is the table column denoting the following relation/edge.
+	FollowingColumn = "foller_id"
+	// FollersTable is the table that holds the follers relation/edge.
+	FollersTable = "follows"
+	// FollersInverseTable is the table name for the Follow entity.
+	// It exists in this package in order to avoid circular dependency with the "follow" package.
+	FollersInverseTable = "follows"
+	// FollersColumn is the table column denoting the follers relation/edge.
+	FollersColumn = "folee_id"
 	// ReceivedVisitsTable is the table that holds the received_visits relation/edge.
 	ReceivedVisitsTable = "visits"
 	// ReceivedVisitsInverseTable is the table name for the Visit entity.
@@ -471,6 +489,34 @@ func ByPhotoLikes(term sql.OrderTerm, terms ...sql.OrderTerm) OrderOption {
 	}
 }
 
+// ByFollowingCount orders the results by following count.
+func ByFollowingCount(opts ...sql.OrderTermOption) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborsCount(s, newFollowingStep(), opts...)
+	}
+}
+
+// ByFollowing orders the results by following terms.
+func ByFollowing(term sql.OrderTerm, terms ...sql.OrderTerm) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborTerms(s, newFollowingStep(), append([]sql.OrderTerm{term}, terms...)...)
+	}
+}
+
+// ByFollersCount orders the results by follers count.
+func ByFollersCount(opts ...sql.OrderTermOption) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborsCount(s, newFollersStep(), opts...)
+	}
+}
+
+// ByFollers orders the results by follers terms.
+func ByFollers(term sql.OrderTerm, terms ...sql.OrderTerm) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborTerms(s, newFollersStep(), append([]sql.OrderTerm{term}, terms...)...)
+	}
+}
+
 // ByReceivedVisitsCount orders the results by received_visits count.
 func ByReceivedVisitsCount(opts ...sql.OrderTermOption) OrderOption {
 	return func(s *sql.Selector) {
@@ -587,6 +633,20 @@ func newPhotoLikesStep() *sqlgraph.Step {
 		sqlgraph.From(Table, FieldID),
 		sqlgraph.To(PhotoLikesInverseTable, FieldID),
 		sqlgraph.Edge(sqlgraph.O2M, false, PhotoLikesTable, PhotoLikesColumn),
+	)
+}
+func newFollowingStep() *sqlgraph.Step {
+	return sqlgraph.NewStep(
+		sqlgraph.From(Table, FieldID),
+		sqlgraph.To(FollowingInverseTable, FieldID),
+		sqlgraph.Edge(sqlgraph.O2M, false, FollowingTable, FollowingColumn),
+	)
+}
+func newFollersStep() *sqlgraph.Step {
+	return sqlgraph.NewStep(
+		sqlgraph.From(Table, FieldID),
+		sqlgraph.To(FollersInverseTable, FieldID),
+		sqlgraph.Edge(sqlgraph.O2M, false, FollersTable, FollersColumn),
 	)
 }
 func newReceivedVisitsStep() *sqlgraph.Step {

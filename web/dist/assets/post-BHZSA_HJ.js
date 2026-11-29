@@ -1,4 +1,4 @@
-import{c as l,i,e as r,a as q,f as h,b as S,t as s,g}from"./index-CqjLEf9b.js";import{c as T,a as k}from"./components-gGloaf76.js";import{r as C,b as H}from"./md-BqL7H0Jg.js";async function N(a,w){var b,y,f;const x=Number(w.params.id);a.innerHTML='<div class="page narrow"><div class="card reading">正在载入…</div></div>';const e=await l.post(x);a.innerHTML=`<div class="page narrow">
+import{c as l,i,e as r,a as q,f as h,b as S,t as s,g}from"./index-CqKGPEoA.js";import{c as T,b as k}from"./components-a-5IKPRV.js";import{r as C,b as H}from"./md-BNHqb9Kr.js";async function N(a,w){var b,y,f;const x=Number(w.params.id);a.innerHTML='<div class="page narrow"><div class="card reading">正在载入…</div></div>';const e=await l.post(x);a.innerHTML=`<div class="page narrow">
     <a class="back-link" href="#/posts">${i("back",14)} 返回文章列表</a>
     <article class="article">
       <header class="article-head">

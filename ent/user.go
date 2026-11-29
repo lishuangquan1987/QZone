@@ -86,6 +86,10 @@ type UserEdges struct {
 	PostLikes []*PostLike `json:"post_likes,omitempty"`
 	// PhotoLikes holds the value of the photo_likes edge.
 	PhotoLikes []*PhotoLike `json:"photo_likes,omitempty"`
+	// Following holds the value of the following edge.
+	Following []*Follow `json:"following,omitempty"`
+	// Follers holds the value of the follers edge.
+	Follers []*Follow `json:"follers,omitempty"`
 	// ReceivedVisits holds the value of the received_visits edge.
 	ReceivedVisits []*Visit `json:"received_visits,omitempty"`
 	// Visits holds the value of the visits edge.
@@ -98,7 +102,7 @@ type UserEdges struct {
 	Sessions []*Session `json:"sessions,omitempty"`
 	// loadedTypes holds the information for reporting if a
 	// type was loaded (or requested) in eager-loading or not.
-	loadedTypes [12]bool
+	loadedTypes [14]bool
 }
 
 // PostsOrErr returns the Posts value or an error if the edge
@@ -164,10 +168,28 @@ func (e UserEdges) PhotoLikesOrErr() ([]*PhotoLike, error) {
 	return nil, &NotLoadedError{edge: "photo_likes"}
 }
 
+// FollowingOrErr returns the Following value or an error if the edge
+// was not loaded in eager-loading.
+func (e UserEdges) FollowingOrErr() ([]*Follow, error) {
+	if e.loadedTypes[7] {
+		return e.Following, nil
+	}
+	return nil, &NotLoadedError{edge: "following"}
+}
+
+// FollersOrErr returns the Follers value or an error if the edge
+// was not loaded in eager-loading.
+func (e UserEdges) FollersOrErr() ([]*Follow, error) {
+	if e.loadedTypes[8] {
+		return e.Follers, nil
+	}
+	return nil, &NotLoadedError{edge: "follers"}
+}
+
 // ReceivedVisitsOrErr returns the ReceivedVisits value or an error if the edge
 // was not loaded in eager-loading.
 func (e UserEdges) ReceivedVisitsOrErr() ([]*Visit, error) {
-	if e.loadedTypes[7] {
+	if e.loadedTypes[9] {
 		return e.ReceivedVisits, nil
 	}
 	return nil, &NotLoadedError{edge: "received_visits"}
@@ -176,7 +198,7 @@ func (e UserEdges) ReceivedVisitsOrErr() ([]*Visit, error) {
 // VisitsOrErr returns the Visits value or an error if the edge
 // was not loaded in eager-loading.
 func (e UserEdges) VisitsOrErr() ([]*Visit, error) {
-	if e.loadedTypes[8] {
+	if e.loadedTypes[10] {
 		return e.Visits, nil
 	}
 	return nil, &NotLoadedError{edge: "visits"}
@@ -185,7 +207,7 @@ func (e UserEdges) VisitsOrErr() ([]*Visit, error) {
 // NotificationsOrErr returns the Notifications value or an error if the edge
 // was not loaded in eager-loading.
 func (e UserEdges) NotificationsOrErr() ([]*Notification, error) {
-	if e.loadedTypes[9] {
+	if e.loadedTypes[11] {
 		return e.Notifications, nil
 	}
 	return nil, &NotLoadedError{edge: "notifications"}
@@ -194,7 +216,7 @@ func (e UserEdges) NotificationsOrErr() ([]*Notification, error) {
 // SentNotificationsOrErr returns the SentNotifications value or an error if the edge
 // was not loaded in eager-loading.
 func (e UserEdges) SentNotificationsOrErr() ([]*Notification, error) {
-	if e.loadedTypes[10] {
+	if e.loadedTypes[12] {
 		return e.SentNotifications, nil
 	}
 	return nil, &NotLoadedError{edge: "sent_notifications"}
@@ -203,7 +225,7 @@ func (e UserEdges) SentNotificationsOrErr() ([]*Notification, error) {
 // SessionsOrErr returns the Sessions value or an error if the edge
 // was not loaded in eager-loading.
 func (e UserEdges) SessionsOrErr() ([]*Session, error) {
-	if e.loadedTypes[11] {
+	if e.loadedTypes[13] {
 		return e.Sessions, nil
 	}
 	return nil, &NotLoadedError{edge: "sessions"}
@@ -429,6 +451,16 @@ func (_m *User) QueryPostLikes() *PostLikeQuery {
 // QueryPhotoLikes queries the "photo_likes" edge of the User entity.
 func (_m *User) QueryPhotoLikes() *PhotoLikeQuery {
 	return NewUserClient(_m.config).QueryPhotoLikes(_m)
+}
+
+// QueryFollowing queries the "following" edge of the User entity.
+func (_m *User) QueryFollowing() *FollowQuery {
+	return NewUserClient(_m.config).QueryFollowing(_m)
+}
+
+// QueryFollers queries the "follers" edge of the User entity.
+func (_m *User) QueryFollers() *FollowQuery {
+	return NewUserClient(_m.config).QueryFollers(_m)
 }
 
 // QueryReceivedVisits queries the "received_visits" edge of the User entity.

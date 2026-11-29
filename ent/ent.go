@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"qzone/ent/album"
 	"qzone/ent/comment"
+	"qzone/ent/follow"
 	"qzone/ent/guestbook"
 	"qzone/ent/notification"
 	"qzone/ent/photo"
@@ -85,6 +86,7 @@ func checkColumn(t, c string) error {
 		columnCheck = sql.NewColumnCheck(map[string]func(string) bool{
 			album.Table:        album.ValidColumn,
 			comment.Table:      comment.ValidColumn,
+			follow.Table:       follow.ValidColumn,
 			guestbook.Table:    guestbook.ValidColumn,
 			notification.Table: notification.ValidColumn,
 			photo.Table:        photo.ValidColumn,

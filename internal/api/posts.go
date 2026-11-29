@@ -57,13 +57,35 @@ type postReq struct {
 	Pinned     bool     `json:"pinned"`
 }
 
-// listPosts 列出某个空间的文章；私密内容只对作者本人可见。
+// listPosts 列出文章。三种「流」共用同一套查询与视图组装，只换 Where：
+//
+//	feed=self（默认）  某个人空间的归档——带 uin 时看别人，仅公开可见
+//	feed=plaza         广场：所有人的公开内容，不限作者，游客可看
+//	feed=friends       好友动态：我自己 + 我关注的人（需登录）
+//
+// 三种流走同一套游标与排序，所以「置顶优先 / 最热」在哪个流里都成立。
+//
+// me 为 nil 表示游客：只有 plaza 允许，且只能看到公开内容。
+// 游客态下 viewerID 取 0——库里不存在 id=0 的用户，所以
+// 「本人可见」这类判断自然全部不成立，不需要为游客写单独分支。
 func (s *Server) listPosts(w http.ResponseWriter, r *http.Request, me *ent.User) {
 	ctx := r.Context()
 	q := r.URL.Query()
 
+	feed := strings.TrimSpace(q.Get("feed"))
+	if feed == "" {
+		feed = "self"
+	}
+
+	viewerID := 0
+	viewerUin := ""
+	if me != nil {
+		viewerID = me.ID
+		viewerUin = me.Uin
+	}
+
 	owner := me
-	if uin := strings.TrimSpace(q.Get("uin")); uin != "" && uin != me.Uin {
+	if uin := strings.TrimSpace(q.Get("uin")); uin != "" && uin != viewerUin {
 		u, err := s.db.User.Query().Where(user.Uin(uin)).Only(ctx)
 		if err != nil {
 			writeErr(w, err)
@@ -71,15 +93,42 @@ func (s *Server) listPosts(w http.ResponseWriter, r *http.Request, me *ent.User)
 		}
 		owner = u
 	}
+	ownerID := 0
+	if owner != nil {
+		ownerID = owner.ID
+	}
 	limit, _ := strconv.Atoi(q.Get("limit"))
 	if limit <= 0 || limit > 50 {
 		limit = 8
 	}
 
-	query := s.db.Post.Query().WithAuthor().Where(post.HasAuthorWith(user.ID(owner.ID)))
-	if owner.ID != me.ID {
-		// 「不公开列出」= 只有拿到链接的人能看，不应出现在别人的列表里
+	query := s.db.Post.Query().WithAuthor()
+	switch feed {
+	case "plaza":
+		// 广场：只出公开内容，游客也能看。置顶在这种跨作者的流里没有意义，
+		// 按时间倒序即可——否则某人的置顶会长期霸占广场首屏。
 		query = query.Where(post.VisibilityEQ("public"))
+	case "friends":
+		if me == nil {
+			writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "请先登录"})
+			return
+		}
+		// 好友动态：我 + 我关注的人，且别人的内容仍限公开
+		query = query.Where(friendFeedPredicate(me.ID))
+		query = query.Where(post.Or(
+			post.AuthorIDEQ(me.ID),
+			post.VisibilityEQ("public"),
+		))
+	default:
+		if ownerID == 0 {
+			writeJSON(w, http.StatusOK, map[string]any{"posts": []postView{}, "total": 0, "hasMore": false})
+			return
+		}
+		query = query.Where(post.HasAuthorWith(user.ID(ownerID)))
+		if ownerID != viewerID {
+			// 「不公开列出」= 只有拿到链接的人能看，不应出现在别人的列表里
+			query = query.Where(post.VisibilityEQ("public"))
+		}
 	}
 	if kw := strings.TrimSpace(q.Get("q")); kw != "" {
 		query = query.Where(s.searchPredicate(kw))
@@ -98,10 +147,15 @@ func (s *Server) listPosts(w http.ResponseWriter, r *http.Request, me *ent.User)
 	}
 
 	if cur := parsePageCursor(q.Get("before")); cur != nil {
-		query = query.Where(postAfterCursor(cur, popular))
+		query = query.Where(postAfterCursor(cur, popular, feed == "plaza"))
 	}
 	if popular {
 		query = query.Order(ent.Desc(post.FieldViews), ent.Desc(post.FieldCreatedAt), ent.Desc(post.FieldID))
+	} else if feed == "plaza" {
+		// 广场不按置顶排：那是「某人给自己空间排序」的私意，
+		// 在跨作者的公共流里会让某人的置顶长期霸占首屏。
+		// （实测过：不改这里，广场第一条永远是那个置顶项。）
+		query = query.Order(ent.Desc(post.FieldCreatedAt), ent.Desc(post.FieldID))
 	} else {
 		query = query.Order(ent.Desc(post.FieldPinned), ent.Desc(post.FieldCreatedAt), ent.Desc(post.FieldID))
 	}
@@ -116,7 +170,7 @@ func (s *Server) listPosts(w http.ResponseWriter, r *http.Request, me *ent.User)
 		rows = rows[:limit]
 	}
 
-	views, err := s.postViews(ctx, rows, me.ID, false)
+	views, err := s.postViews(ctx, rows, viewerID, false)
 	if err != nil {
 		writeErr(w, err)
 		return
@@ -137,9 +191,13 @@ func (s *Server) listPosts(w http.ResponseWriter, r *http.Request, me *ent.User)
 //
 // 时间用游标携带的纳秒值重建，走 ent 的 CompositeLT 表达元组比较：
 // 它按方言各出各的标准写法，不再依赖子查询取原值那种 SQLite 特化做法。
-// 排序键是 (pinned, created_at, id) 或 (views, created_at, id)，
-// 所以条件是「首字段更小」或「首字段相等且时间元组更小」。
-func postAfterCursor(c *cursor, popular bool) predicate.Post {
+//
+// 三种流的排序键不同，翻页条件也必须跟着不同——排序键与游标条件不一致
+// 会直接漏数据：
+//   - 最热：(views, created_at, id)
+//   - 广场：(created_at, id)          ← 广场不按置顶排
+//   - 空间：(pinned, created_at, id)
+func postAfterCursor(c *cursor, popular bool, plaza bool) predicate.Post {
 	// (created_at, id) 元组严格小于游标——后两级 tiebreak
 	timeTuple := predicate.Post(func(s *entsql.Selector) {
 		s.Where(entsql.CompositeLT([]string{"created_at", "id"}, time.Unix(0, c.Nano), c.ID))
@@ -151,6 +209,12 @@ func postAfterCursor(c *cursor, popular bool) predicate.Post {
 				post.And(post.ViewsEQ(c.Views), timeTuple),
 			),
 		)
+	}
+	if plaza {
+		// 广场只按时间倒序，没有任何首字段要判——直接用时间元组。
+		// 若沿用下面的 pinned 分支，游标条理会带上 pinned 条件，
+		// 而广场的排序里根本没有 pinned，翻页就会漏掉置顶过的那几条。
+		return timeTuple
 	}
 	// 置顶位只有 0/1：游标是置顶项时，后面还有「非置顶」整段；
 	// 游标已是非置顶时，只剩同段里更早的那些。

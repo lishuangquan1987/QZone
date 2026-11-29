@@ -21,6 +21,9 @@ interface RouteDef {
 const ROUTES: RouteDef[] = [
   { pattern: /^\/home$/, nav: 'home', load: () => import('./views/home').then((m) => ({ default: m.renderHome })) },
   { pattern: /^\/posts$/, nav: 'posts', load: () => import('./views/posts').then((m) => ({ default: m.renderPosts })) },
+  { pattern: /^\/plaza$/, nav: 'plaza', load: () => import('./views/feed').then((m) => ({ default: m.renderPlaza })) },
+  { pattern: /^\/friends$/, nav: 'friends', load: () => import('./views/feed').then((m) => ({ default: m.renderFriends })) },
+  { pattern: /^\/follow$/, nav: '', load: () => import('./views/follow').then((m) => ({ default: m.renderFollow })) },
   { pattern: /^\/post\/(\d+)$/, nav: 'posts', load: () => import('./views/post').then((m) => ({ default: m.renderPost })) },
   { pattern: /^\/write$/, nav: '', load: () => import('./views/editor').then((m) => ({ default: m.renderEditor })) },
   { pattern: /^\/edit\/(\d+)$/, nav: '', load: () => import('./views/editor').then((m) => ({ default: m.renderEditor })) },
@@ -121,6 +124,8 @@ function mountShell(): void {
 
       <nav class="head-nav">
         ${navLink('#/home', 'home', '首页')}
+        ${navLink('#/plaza', 'plaza', '广场')}
+        ${navLink('#/friends', 'friends', '好友')}
         ${navLink('#/posts', 'posts', '文章')}
         ${navLink('#/albums', 'albums', '相册')}
         ${navLink('#/guestbook', 'guestbook', '留言板')}
@@ -146,6 +151,8 @@ function mountShell(): void {
               <span>@${esc(u.uin)}</span>
             </div>
             <a href="#/u/${esc(u.uin)}">${icon('grid', 14)} 我的主页</a>
+            <a href="#/follow">${icon('users', 14)} 我的关注</a>
+            <a href="#/friends">${icon('heart', 14)} 好友动态</a>
             <a href="#/visitors">${icon('eye', 14)} 访客记录</a>
             <a href="#/settings">${icon('settings', 14)} 空间设置</a>
             <button id="logout-btn">${icon('logout', 14)} 退出登录</button>
@@ -159,10 +166,11 @@ function mountShell(): void {
 
   <nav class="mobile-tabs" aria-label="主导航">
     <a class="mtab" data-nav="home" href="#/home">${icon('pen', 19)}<span>首页</span></a>
+    <a class="mtab" data-nav="plaza" href="#/plaza">${icon('globe', 19)}<span>广场</span></a>
+    <a class="mtab" data-nav="friends" href="#/friends">${icon('heart', 19)}<span>好友</span></a>
     <a class="mtab" data-nav="posts" href="#/posts">${icon('book', 19)}<span>文章</span></a>
     <a class="mtab" data-nav="albums" href="#/albums">${icon('image', 19)}<span>相册</span></a>
     <a class="mtab" data-nav="guestbook" href="#/guestbook">${icon('mail', 19)}<span>留言</span></a>
-    <a class="mtab" data-nav="about" href="#/about">${icon('grid', 19)}<span>关于</span></a>
   </nav>
 
   <footer class="site-foot">

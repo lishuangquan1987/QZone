@@ -48,6 +48,9 @@ func (User) Edges() []ent.Edge {
 		edge.To("guestbook_entries", Guestbook.Type),
 		edge.To("post_likes", PostLike.Type),
 		edge.To("photo_likes", PhotoLike.Type),
+		// 关注：following 是我关注的人，follers 是关注我的人
+		edge.To("following", Follow.Type),
+		edge.To("follers", Follow.Type),
 		edge.To("received_visits", Visit.Type),
 		edge.To("visits", Visit.Type),
 		edge.To("notifications", Notification.Type),

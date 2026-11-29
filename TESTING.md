@@ -304,3 +304,93 @@ MySQL / Postgres 的索引 DDL 未给出：本机无这两个库、也无 Docker
 
 回归：`codeblock_regress` 8/8、`ui7b` 16/16、视觉 78 张 0 异常、
 `smoke` 69/69、`verify_fixes` 31/31、`search_regress` 9/9。
+
+### 广场与好友动态（F18）
+
+按「广场看陌生人公开内容 + 好友动态看关注人的内容」实现。数据层照 PostLike 的模式
+新增 Follow 关系表（ent schema 声明后重新生成代码），业务层全部走 ent 表达。
+
+| 层 | 改动 |
+| --- | --- |
+| schema | 新增 `ent/schema/follow.go`（foller/folee/created_at）+ User 加 following/follers 两条边 |
+| 后端 | `internal/api/follow.go`：关注/取关/状态/关注列表/粉丝列表 |
+| 流 | `/api/posts` 与 `/api/albums` 支持 `feed=self\|plaza\|friends` |
+| 前端 | `views/feed.ts`（广场/好友）、`views/follow.ts`（关注/粉丝）、空间页加关注按钮 |
+
+关键实现点：好友动态的作者条件用 **follers 边**（不是 following）——
+`post.HasAuthorWith(user.HasFollersWith(follow.FollerIDEQ(me.ID)))`。
+起初用 following 边，实测结果只返回自己、漏掉关注的人。
+
+#### 自查修掉的 6 个 bug
+
+| # | 问题 | 影响 |
+| --- | --- | --- |
+| 1 | `listFollowRel` 与 `followUser` 在用户不存在时 nil 解引用 | 游客访问关注列表、关注不存在的用户 都直接崩（000） |
+| 2 | 互关判定只查了「我关注的人」 | 关注列表里 mutual 恒为真，单相关注被标成「互相关注」 |
+| 3 | 广场按 pinned 排序 | 某人的置顶长期霸占广场首屏 |
+| 4 | 广场翻页沿用 pinned 游标条件，但广场不按 pinned 排 | 翻页漏掉置顶过的那几条（排序键与游标条件必须一致） |
+| 5 | 关注列表分页只回 nextBefore、没读 before | 翻页实际不工作 |
+| 6 | 相册封面图未纳入媒体可见性判定 | 种子相册封面对外 403，广场展示相册时破图 |
+
+另修一处前端：分页追加每次都新建 `.post-list` 容器，翻多页后间距被叠加。
+
+#### 回归（feed_regress.py，27 项）
+
+覆盖：游客看广场（多作者 / 只有公开 / 无编辑权）、游客读好友动态被拒、
+关注→进好友动态→取关→消失、重复关注幂等、关注自己被拒、未关注取关幂等、
+互关双向判定、粉丝列表反查、广场翻页不丢不重、
+**游客访问列表不再崩**、**关注不存在用户报 404**、
+**别人的私密不因关注泄露**。
+
+全套：`smoke` 72/72、`verify_fixes` 31/31（需带 UPLOADS 环境变量）、
+`search_regress` 9/9、`page_regress` 6/6、`feed_regress` 27/27、
+`ui7b` 18/18、视觉 108 张 0 异常。
+
+> 注：`verify_fixes.py` 的 `UP` 默认指向 `C:/.../Temp/qzfix/uploads`，
+> 换数据目录跑时要显式带 `UPLOADS=<当前 uploads 路径>`，否则「seed 素材不被回收」
+> 会因为查错目录而假失败。
+
+### 广场与好友动态（F18）
+
+按「广场看陌生人公开内容 + 好友动态看关注人的内容」实现。数据层照 PostLike 的模式
+新增 Follow 关系表（ent schema 声明后重新生成代码），业务层全部走 ent 表达。
+
+| 层 | 改动 |
+| --- | --- |
+| schema | 新增 `ent/schema/follow.go`（foller/folee/created_at）+ User 加 following/follers 两条边 |
+| 后端 | `internal/api/follow.go`：关注/取关/状态/关注列表/粉丝列表 |
+| 流 | `/api/posts` 与 `/api/albums` 支持 `feed=self\|plaza\|friends` |
+| 前端 | `views/feed.ts`（广场/好友）、`views/follow.ts`（关注/粉丝）、空间页加关注按钮 |
+
+关键实现点：好友动态的作者条件用 **follers 边**（不是 following）——
+`post.HasAuthorWith(user.HasFollersWith(follow.FollerIDEQ(me.ID)))`。
+起初用 following 边，实测结果只返回自己、漏掉关注的人。
+
+#### 自查修掉的 6 个 bug
+
+| # | 问题 | 影响 |
+| --- | --- | --- |
+| 1 | `listFollowRel` 与 `followUser` 在用户不存在时 nil 解引用 | 游客访问关注列表、关注不存在的用户 都直接崩（000） |
+| 2 | 互关判定只查了「我关注的人」 | 关注列表里 mutual 恒为真，单相关注被标成「互相关注」 |
+| 3 | 广场按 pinned 排序 | 某人的置顶长期霸占广场首屏 |
+| 4 | 广场翻页沿用 pinned 游标条件，但广场不按 pinned 排 | 翻页漏掉置顶过的那几条（排序键与游标条件必须一致） |
+| 5 | 关注列表分页只回 nextBefore、没读 before | 翻页实际不工作 |
+| 6 | 相册封面图未纳入媒体可见性判定 | 种子相册封面对外 403，广场展示相册时破图 |
+
+另修一处前端：分页追加每次都新建 `.post-list` 容器，翻多页后间距被叠加。
+
+#### 回归（feed_regress.py，27 项）
+
+覆盖：游客看广场（多作者 / 只有公开 / 无编辑权）、游客读好友动态被拒、
+关注→进好友动态→取关→消失、重复关注幂等、关注自己被拒、未关注取关幂等、
+互关双向判定、粉丝列表反查、广场翻页不丢不重、
+**游客访问列表不再崩**、**关注不存在用户报 404**、
+**别人的私密不因关注泄露**。
+
+全套：`smoke` 72/72、`verify_fixes` 31/31（需带 UPLOADS 环境变量）、
+`search_regress` 9/9、`page_regress` 6/6、`feed_regress` 27/27、
+`ui7b` 18/18、视觉 108 张 0 异常。
+
+> 注：`verify_fixes.py` 的 `UP` 默认指向 `C:/.../Temp/qzfix/uploads`，
+> 换数据目录跑时要显式带 `UPLOADS=<当前 uploads 路径>`，否则「seed 素材不被回收」
+> 会因为查错目录而假失败。

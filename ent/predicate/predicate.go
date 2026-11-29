@@ -12,6 +12,9 @@ type Album func(*sql.Selector)
 // Comment is the predicate function for comment builders.
 type Comment func(*sql.Selector)
 
+// Follow is the predicate function for follow builders.
+type Follow func(*sql.Selector)
+
 // Guestbook is the predicate function for guestbook builders.
 type Guestbook func(*sql.Selector)
 
