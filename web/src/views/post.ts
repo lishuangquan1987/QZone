@@ -1,17 +1,20 @@
 import { api, type PostView } from '../api';
 import { catHue, commentsHTML } from '../components';
+import { state } from '../state';
+import { showAuth } from '../main';
 import { bindCodeHl, renderMarkdown } from '../md';
 import { avatarHTML, bindLightbox, confirmDialog, esc, fullTime, icon, toast } from '../ui';
 import type { ViewCtx } from '../types';
 
-/** 文章详情：Markdown 正文、点赞、评论。 */
+/** 文章详情：Markdown 正文、点赞、评论。游客可读，点赞与评论引导登录。 */
 export async function renderPost(root: HTMLElement, ctx: ViewCtx): Promise<void> {
   const id = Number(ctx.params.id);
+  const guest = state.guest;
   root.innerHTML = `<div class="page narrow"><div class="card reading">正在载入…</div></div>`;
   const p: PostView = await api.post(id);
 
   root.innerHTML = `<div class="page narrow">
-    <a class="back-link" href="#/posts">${icon('back', 14)} 返回文章列表</a>
+    <a class="back-link" href="${guest ? '#/plaza' : '#/posts'}">${icon('back', 14)} ${guest ? '返回广场' : '返回文章列表'}</a>
     <article class="article">
       <header class="article-head">
         <div class="post-kicker">
@@ -59,7 +62,14 @@ export async function renderPost(root: HTMLElement, ctx: ViewCtx): Promise<void>
       </footer>
     </article>
 
-    <section class="comments card">
+    ${
+      guest
+        ? `<div class="card empty guest-cta">
+            <p class="empty-title">登录后可以点赞和评论</p>
+            <p class="empty-desc">注册 30 秒开通，还能关注喜欢的作者。</p>
+            <button class="btn btn-primary" id="guest-login-cta">去登录</button>
+          </div>`
+        : `<section class="comments card">
       <h2 class="comments-title">评论 <span>${p.commentNum}</span></h2>
       <div id="comment-area">${commentsHTML(p.comments)}</div>
       <form class="comment-form" id="comment-form">
@@ -69,14 +79,21 @@ export async function renderPost(root: HTMLElement, ctx: ViewCtx): Promise<void>
           <button class="btn btn-primary btn-sm" type="submit">发表评论</button>
         </div>
       </form>
-    </section>
+    </section>`
+    }
   </div>`;
 
   bindLightbox(root);
   bindCodeHl(root);
 
+  root.querySelector('#guest-login-cta')?.addEventListener('click', () => showAuth());
+
   const likeBtn = root.querySelector<HTMLElement>('#like-btn')!;
   likeBtn.addEventListener('click', async () => {
+    if (guest) {
+      toast('登录后才能点赞', 'err');
+      return;
+    }
     try {
       const r = await api.likePost(p.id);
       likeBtn.classList.toggle('active', r.liked);
@@ -97,48 +114,51 @@ export async function renderPost(root: HTMLElement, ctx: ViewCtx): Promise<void>
     }
   });
 
-  let replyTo = '';
-  const hint = root.querySelector<HTMLElement>('#reply-hint')!;
-  const area = root.querySelector<HTMLElement>('#comment-area')!;
+  // 评论区只在登录态渲染；游客页面没有表单，绑定一并跳过
+  if (!guest) {
+    let replyTo = '';
+    const hint = root.querySelector<HTMLElement>('#reply-hint')!;
+    const area = root.querySelector<HTMLElement>('#comment-area')!;
 
-  area.addEventListener('click', async (e) => {
-    const t = e.target as HTMLElement;
-    const reply = t.closest<HTMLElement>('[data-reply]');
-    if (reply) {
-      replyTo = reply.dataset.reply ?? '';
-      hint.textContent = `回复 ${replyTo}`;
-      root.querySelector<HTMLTextAreaElement>('#comment-form textarea')!.focus();
-      return;
-    }
-    const del = t.closest<HTMLElement>('[data-del-comment]');
-    if (del) {
-      if (!(await confirmDialog('删除评论', '确定删除这条评论吗？'))) return;
+    area.addEventListener('click', async (e) => {
+      const t = e.target as HTMLElement;
+      const reply = t.closest<HTMLElement>('[data-reply]');
+      if (reply) {
+        replyTo = reply.dataset.reply ?? '';
+        hint.textContent = `回复 ${replyTo}`;
+        root.querySelector<HTMLTextAreaElement>('#comment-form textarea')!.focus();
+        return;
+      }
+      const del = t.closest<HTMLElement>('[data-del-comment]');
+      if (del) {
+        if (!(await confirmDialog('删除评论', '确定删除这条评论吗？'))) return;
+        try {
+          await api.deleteComment(p.id, Number(del.dataset.delComment));
+          del.closest('.comment')?.remove();
+          toast('已删除', 'ok');
+        } catch (err) {
+          toast((err as Error).message, 'err');
+        }
+      }
+    });
+
+    root.querySelector<HTMLFormElement>('#comment-form')!.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const form = e.currentTarget as HTMLFormElement;
+      const ta = form.querySelector('textarea')!;
+      const content = ta.value.trim();
+      if (!content) return;
       try {
-        await api.deleteComment(p.id, Number(del.dataset.delComment));
-        del.closest('.comment')?.remove();
-        toast('已删除', 'ok');
+        const c = await api.commentPost(p.id, content, replyTo);
+        p.comments.push(c);
+        area.innerHTML = commentsHTML(p.comments);
+        ta.value = '';
+        replyTo = '';
+        hint.textContent = '';
+        toast('评论已发布', 'ok');
       } catch (err) {
         toast((err as Error).message, 'err');
       }
-    }
-  });
-
-  root.querySelector<HTMLFormElement>('#comment-form')!.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const form = e.currentTarget as HTMLFormElement;
-    const ta = form.querySelector('textarea')!;
-    const content = ta.value.trim();
-    if (!content) return;
-    try {
-      const c = await api.commentPost(p.id, content, replyTo);
-      p.comments.push(c);
-      area.innerHTML = commentsHTML(p.comments);
-      ta.value = '';
-      replyTo = '';
-      hint.textContent = '';
-      toast('评论已发布', 'ok');
-    } catch (err) {
-      toast((err as Error).message, 'err');
-    }
-  });
+    });
+  }
 }

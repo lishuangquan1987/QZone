@@ -1,6 +1,7 @@
 import { api, type AlbumView } from '../api';
 import { mb, prepareImage } from '../image';
 import { albumCardHTML } from '../components';
+import { state } from '../state';
 import { bindLightbox, confirmDialog, esc, icon, modal, thumb, timeAgo, toast } from '../ui';
 import type { ViewCtx } from '../types';
 
@@ -76,6 +77,7 @@ export const ALBUM_VIS: Record<string, { label: string; desc: string; icon: stri
 /** 相册详情：批量上传真实图片到文件系统。 */
 export async function renderAlbum(root: HTMLElement, ctx: ViewCtx): Promise<void> {
   const id = Number(ctx.params.id);
+  const guest = state.guest;
   let album: AlbumView = await api.album(id);
 
   const paint = () => {
@@ -83,7 +85,7 @@ export async function renderAlbum(root: HTMLElement, ctx: ViewCtx): Promise<void
     root.innerHTML = `<div class="page">
       <header class="page-head">
         <div>
-          <a class="back-link" href="#/albums">${icon('back', 14)} 全部相册</a>
+          <a class="back-link" href="${guest ? '#/plaza' : '#/albums'}">${icon('back', 14)} ${guest ? '返回广场' : '全部相册'}</a>
           <h1>${esc(album.name)}</h1>
           <p class="page-sub">${esc(album.description || '没有描述')} · ${album.count} 张 · ${timeAgo(album.at)}创建
             <span class="pill album-state ${album.privacy}">${icon(vis.icon, 11)}${vis.label}</span>
@@ -233,6 +235,10 @@ export async function renderAlbum(root: HTMLElement, ctx: ViewCtx): Promise<void
       const like = t.closest<HTMLElement>('[data-like]');
       if (like) {
         e.stopPropagation();
+        if (state.guest) {
+          toast('登录后才能点赞', 'err');
+          return;
+        }
         try {
           const r = await api.likePhoto(Number(like.dataset.like));
           like.classList.toggle('active', r.liked);

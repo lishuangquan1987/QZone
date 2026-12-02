@@ -848,7 +848,8 @@ textarea.input { resize: vertical; line-height: 1.8; }
 .mobile-tabs { display: none; }
 
 @media (max-width: 1000px) {
-  body.signed-in { padding-bottom: 66px; }
+  body.signed-in,
+  body.guest-mode { padding-bottom: 66px; }
 
   .mobile-tabs {
     position: fixed;
@@ -1391,7 +1392,8 @@ html[data-appearance='dark'] body::before {
   background: var(--glass);
   backdrop-filter: blur(12px) saturate(1.12);
   -webkit-backdrop-filter: blur(12px) saturate(1.12);
-  contain: layout paint;
+  /* 只用 layout 收窄重排范围；paint 会把溢出的下拉菜单（用户菜单）整个裁掉 */
+  contain: layout;
   border-bottom-color: color-mix(in srgb, var(--line) 68%, transparent);
 }
 .brand-mark {

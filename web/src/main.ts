@@ -38,6 +38,9 @@ const ROUTES: RouteDef[] = [
   { pattern: /^\/search$/, nav: '', load: () => import('./views/search').then((m) => ({ default: m.renderSearch })) },
 ];
 
+// 游客可达的路由：广场、公开文章详情、公开相册详情
+const GUEST_ROUTES = [/^\/plaza$/, /^\/post\/\d+$/, /^\/album\/\d+$/];
+
 let shellMounted = false;
 let menuOpen = false;
 
@@ -96,14 +99,24 @@ async function boot(): Promise<boolean> {
   }
 }
 
-function showAuth(): void {
+/** 回到登录页。游客视图里的「去登录」按钮也走这里。 */
+export function showAuth(): void {
   shellMounted = false;
   (state as { boot: unknown }).boot = null;
-  document.body.classList.remove('signed-in');
+  state.guest = false;
+  document.body.classList.remove('signed-in', 'guest-mode');
   bgm.unmount();
-  renderAuth(app, async () => {
-    if (await boot()) mountShell();
-  });
+  renderAuth(
+    app,
+    async () => {
+      if (await boot()) mountShell();
+    },
+    () => {
+      // 「先逛逛」：不登录也能看广场、公开文章与公开相册
+      state.guest = true;
+      mountGuestShell();
+    },
+  );
 }
 
 function navLink(href: string, key: string, label: string): string {
@@ -113,6 +126,7 @@ function navLink(href: string, key: string, label: string): string {
 function mountShell(): void {
   const u = me();
   document.body.classList.add('signed-in');
+  state.guest = false;
 
   app.innerHTML = `
   <header class="site-head">
@@ -213,6 +227,49 @@ function mountShell(): void {
   void renderRoute();
 }
 
+/** 游客壳层：只有广场入口，登录 / 注册随时可回。 */
+function mountGuestShell(): void {
+  document.body.classList.add('guest-mode');
+  app.innerHTML = `
+  <header class="site-head">
+    <div class="head-inner">
+      <a class="brand" href="#/plaza">
+        <span class="brand-mark">${icon('pen', 15)}</span>
+        <span class="brand-text">个人空间<i>·广场</i></span>
+      </a>
+
+      <nav class="head-nav">
+        ${navLink('#/plaza', 'plaza', '广场')}
+      </nav>
+
+      <div class="head-actions">
+        ${themeToggleHTML('theme-toggle', 17)}
+        <button class="btn btn-primary btn-sm" id="guest-login">${icon('lock', 14)}<span>登录</span></button>
+      </div>
+    </div>
+  </header>
+
+  <main id="view" class="view"></main>
+
+  <nav class="mobile-tabs" aria-label="主导航">
+    <a class="mtab" data-nav="plaza" href="#/plaza">${icon('globe', 19)}<span>广场</span></a>
+  </nav>
+
+  <footer class="site-foot">
+    <span>游客模式 · 只能浏览公开内容</span>
+    <span class="foot-sep">·</span>
+    <span>Go + ent + SQLite · TypeScript</span>
+  </footer>`;
+
+  bindThemeToggle(document, 'theme-toggle');
+  document.getElementById('guest-login')!.addEventListener('click', () => showAuth());
+
+  shellMounted = true;
+  // 落地页默认路由是 /home，游客进不去——把首屏指到广场
+  if (!location.hash || location.hash === '#/' || location.hash === '#') location.hash = '#/plaza';
+  void renderRoute();
+}
+
 // 快速连点导航时，先发起的渲染可能后完成。用序号丢弃过期结果，
 // 否则旧页面会把新页面覆盖掉。
 let routeSeq = 0;
@@ -245,6 +302,18 @@ async function renderRoute(): Promise<void> {
       return;
     }
 
+    // 游客只能逛白名单里的页面，其余路由给一张引导登录的卡片
+    if (state.guest && !GUEST_ROUTES.some((re) => re.test(path))) {
+      view.innerHTML = `<div class="page narrow"><div class="card empty">
+        <h2 class="empty-title">登录后可见</h2>
+        <p class="empty-desc">这个页面属于个人空间，登录后就能查看。</p>
+        <button class="btn btn-primary" id="guest-go-login">去登录</button>
+        <a class="btn btn-ghost" href="#/plaza" style="margin-left:8px">先逛逛广场</a>
+      </div></div>`;
+      view.querySelector('#guest-go-login')?.addEventListener('click', () => showAuth());
+      return;
+    }
+
     const params: Record<string, string> = { ...Object.fromEntries(query) };
     if (hit.id) {
       params.id = hit.id;
@@ -271,7 +340,10 @@ async function renderRoute(): Promise<void> {
 }
 
 window.addEventListener('hashchange', () => void renderRoute());
-window.addEventListener('qz:expired', () => showAuth());
+window.addEventListener('qz:expired', () => {
+  // 游客模式的 401 由视图自己处理，不整页跳登录
+  if (!state.guest) showAuth();
+});
 
 (async function start() {
   if (DEMO) void import('./demo').then((m) => m.demoNotice());

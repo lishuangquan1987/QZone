@@ -97,7 +97,9 @@ func (s *Server) Handler() http.Handler {
 
 	mux.HandleFunc("GET /api/posts", s.authOptional(s.listPosts))
 	mux.HandleFunc("POST /api/posts", s.auth(s.createPost))
-	mux.HandleFunc("GET /api/posts/{id}", s.auth(s.getPost))
+	// 详情也开放给游客：可见性规则不变（private 仅作者，其余按链接可达），
+	// 只是 viewerID 为 0——游客永远不是作者，canEdit / liked 天然为否。
+	mux.HandleFunc("GET /api/posts/{id}", s.authOptional(s.getPost))
 	mux.HandleFunc("PATCH /api/posts/{id}", s.auth(s.updatePost))
 	mux.HandleFunc("DELETE /api/posts/{id}", s.auth(s.deletePost))
 	mux.HandleFunc("POST /api/posts/{id}/like", s.auth(s.likePost))
@@ -107,7 +109,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/categories", s.authOptional(s.listCategories))
 	mux.HandleFunc("GET /api/albums", s.authOptional(s.listAlbums))
 	mux.HandleFunc("POST /api/albums", s.auth(s.createAlbum))
-	mux.HandleFunc("GET /api/albums/{id}", s.auth(s.getAlbum))
+	// 相册详情同理开放游客：public / unlisted 按链接可达，private 拒绝。
+	mux.HandleFunc("GET /api/albums/{id}", s.authOptional(s.getAlbum))
 	mux.HandleFunc("PATCH /api/albums/{id}", s.auth(s.updateAlbum))
 	mux.HandleFunc("DELETE /api/albums/{id}", s.auth(s.deleteAlbum))
 	mux.HandleFunc("POST /api/albums/{id}/photos", s.auth(s.addPhotos))
@@ -404,16 +407,16 @@ func visible(visibility string, ownerID, viewerID int) bool {
 func (s *Server) mediaHandler() http.Handler {
 	fsrv := http.FileServer(http.Dir(s.uploads))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// 整个站点都要求登录，媒体文件不能成为绕过权限的后门：
-		// 先验会话，再按所在相册的可见范围判断这张照片能不能给当前用户看。
+		// 媒体文件不能成为绕过权限的后门：按所在相册 / 文章引用的可见范围判断。
+		// 游客也可以看公开内容里的图——viewerID 为 0，private 相册照样拦住。
 		me := s.currentUser(r)
-		if me == nil {
-			fail(w, http.StatusUnauthorized, "请先登录")
-			return
+		viewer := 0
+		if me != nil {
+			viewer = me.ID
 		}
 		rel := strings.TrimPrefix(path.Clean("/"+r.URL.Path), "/")
 		url := "/media/" + rel
-		if !s.mediaVisible(r.Context(), url, me.ID) {
+		if !s.mediaVisible(r.Context(), url, viewer) {
 			fail(w, http.StatusForbidden, "没有权限查看这张图片")
 			return
 		}

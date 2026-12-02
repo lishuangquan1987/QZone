@@ -307,11 +307,16 @@ func (s *Server) getAlbum(w http.ResponseWriter, r *http.Request, me *ent.User) 
 		writeErr(w, err)
 		return
 	}
-	if !visible(a.Privacy, a.OwnerID, me.ID) {
+	// 游客 viewerID 为 0：private 相册拒绝，public / unlisted 按链接可达
+	viewerID := 0
+	if me != nil {
+		viewerID = me.ID
+	}
+	if !visible(a.Privacy, a.OwnerID, viewerID) {
 		fail(w, http.StatusForbidden, "该相册仅主人可见")
 		return
 	}
-	views, err := s.albumViews(ctx, []*ent.Album{a}, me.ID, true)
+	views, err := s.albumViews(ctx, []*ent.Album{a}, viewerID, true)
 	if err != nil {
 		writeErr(w, err)
 		return

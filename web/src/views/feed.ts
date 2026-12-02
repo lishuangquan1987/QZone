@@ -1,5 +1,6 @@
 import { api, type AlbumView } from '../api';
 import { postRowWithAuthorHTML } from '../components';
+import { state } from '../state';
 import { avatarHTML, esc, icon, skeleton } from '../ui';
 import type { ViewCtx } from '../types';
 
@@ -72,9 +73,13 @@ async function renderFeedPage(root: HTMLElement, ctx: ViewCtx, opt: FeedOpts): P
         <h1>${opt.title}</h1>
         <p class="page-sub">${opt.sub}</p>
       </div>
-      ${opt.feed === 'plaza'
-        ? `<a class="btn btn-ghost" href="#/friends">${icon('heart', 15)} 好友动态</a>`
-        : `<a class="btn btn-ghost" href="#/plaza">${icon('grid', 15)} 去广场</a>`}
+      ${
+        opt.feed === 'plaza'
+          ? state.guest
+            ? ''
+            : `<a class="btn btn-ghost" href="#/friends">${icon('heart', 15)} 好友动态</a>`
+          : `<a class="btn btn-ghost" href="#/plaza">${icon('grid', 15)} 去广场</a>`
+      }
     </header>
 
     <div class="feed-tabs" role="tablist">

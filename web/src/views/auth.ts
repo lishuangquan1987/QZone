@@ -2,8 +2,12 @@ import { api } from '../api';
 import { esc, icon, toast } from '../ui';
 import { bindThemeToggle, themeToggleHTML } from '../theme';
 
-/** 登录 / 注册：同一页切换，注册后自动登录。 */
-export function renderAuth(root: HTMLElement, onSuccess: () => void | Promise<void>): void {
+/** 登录 / 注册：同一页切换，注册后自动登录。onGuest 提供「先逛逛」游客入口。 */
+export function renderAuth(
+  root: HTMLElement,
+  onSuccess: () => void | Promise<void>,
+  onGuest?: () => void,
+): void {
   root.innerHTML = `
   <div class="auth">
     ${themeToggleHTML('auth-theme', 17)}
@@ -47,6 +51,8 @@ export function renderAuth(root: HTMLElement, onSuccess: () => void | Promise<vo
 
         <p class="auth-hint" id="auth-hint">还没有账号？点上面的「注册」，30 秒就能开通。</p>
 
+        ${onGuest ? `<button type="button" class="btn btn-ghost btn-block" id="auth-browse">${icon('globe', 15)} 先逛逛广场</button>` : ''}
+
         <div class="auth-demo">
           <span>演示账号</span>
           <button type="button" class="demo-chip" data-uin="294388344" data-pw="qzone123">294388344</button>
@@ -82,6 +88,8 @@ export function renderAuth(root: HTMLElement, onSuccess: () => void | Promise<vo
   };
 
   tabs.forEach((t) => t.addEventListener('click', () => setAuthTab(t.dataset.tab as 'login' | 'register')));
+
+  root.querySelector('#auth-browse')?.addEventListener('click', () => onGuest?.());
 
   root.querySelectorAll<HTMLElement>('.demo-chip').forEach((chip) => {
     chip.addEventListener('click', () => {

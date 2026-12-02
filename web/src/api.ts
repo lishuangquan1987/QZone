@@ -168,6 +168,7 @@ export interface Theme {
 }
 
 import { DEMO } from './env';
+import { state } from './state';
 
 export { DEMO };
 
@@ -216,7 +217,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     const { demoRequest } = await import('./demo');
     const res = await demoRequest(path, init);
     if (res.status === 401) {
-      window.dispatchEvent(new CustomEvent('qz:expired'));
+      if (!state.guest) window.dispatchEvent(new CustomEvent('qz:expired'));
       throw new ApiError(401, (res.body as { error?: string }).error ?? '登录状态已失效');
     }
     if (res.status >= 400) throw new ApiError(res.status, (res.body as { error?: string }).error ?? '请求失败');
@@ -233,7 +234,9 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     throw new ApiError(0, '网络连接失败，请检查服务是否已启动');
   }
   if (res.status === 401) {
-    window.dispatchEvent(new CustomEvent('qz:expired'));
+    // 游客模式下 401 是「该操作要登录」的正常信号，交给视图自己提示，
+    // 不广播登录态失效（否则会把游客从浏览页整个踹回登录页）。
+    if (!state.guest) window.dispatchEvent(new CustomEvent('qz:expired'));
     throw new ApiError(401, '登录状态已失效');
   }
   const raw = await res.text();

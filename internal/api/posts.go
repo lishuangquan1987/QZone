@@ -289,17 +289,22 @@ func (s *Server) getPost(w http.ResponseWriter, r *http.Request, me *ent.User) {
 		writeErr(w, err)
 		return
 	}
-	if !visible(p.Visibility, p.Edges.Author.ID, me.ID) {
+	// 游客 viewerID 为 0：永远不是作者，private 直接拒绝，其余可见
+	viewerID := 0
+	if me != nil {
+		viewerID = me.ID
+	}
+	if !visible(p.Visibility, p.Edges.Author.ID, viewerID) {
 		fail(w, http.StatusForbidden, "这篇内容仅作者本人可见")
 		return
 	}
 	// 浏览量：作者自己看不计，同 IP 30 分钟内只算一次，攒在内存里定时落库
-	if p.Edges.Author.ID != me.ID {
+	if p.Edges.Author.ID != viewerID {
 		s.views.hit(p.ID, s.clientIP(r))
 	}
 	// 未落库的增量对所有人都可见，否则作者自己要等 20 秒才看到数字变化
 	p.Views += s.views.pendingFor(p.ID)
-	views, err := s.postViews(ctx, []*ent.Post{p}, me.ID, true)
+	views, err := s.postViews(ctx, []*ent.Post{p}, viewerID, true)
 	if err != nil {
 		writeErr(w, err)
 		return

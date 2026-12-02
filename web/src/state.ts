@@ -8,7 +8,10 @@ interface Boot {
 
 export const state = {
   boot: null as Boot | null,
-} as const;
+  // 游客模式：未登录也能浏览广场、公开文章与公开相册。
+  // 置位期间 401 不再触发「登录态失效」整页跳转。
+  guest: false,
+};
 
 export function me(): UserView {
   if (!state.boot) throw new Error('尚未初始化');
