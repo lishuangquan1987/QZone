@@ -327,13 +327,17 @@ export const api = {
       `/api/follers${whose ? `?whose=${encodeURIComponent(whose)}` : ''}`
     ),
 
-  albums: (uin?: string, feed?: string) => {
+  albums: (uin?: string, feed?: string, before?: string) => {
     const qs = new URLSearchParams();
     if (uin) qs.set('uin', uin);
     if (feed) qs.set('feed', feed);
+    if (before) qs.set('before', before);
     const tail = String(qs);
-    return get<{ albums: AlbumView[] }>(`/api/albums${tail ? `?${tail}` : ''}`);
+    return get<{ albums: AlbumView[]; hasMore?: boolean; nextBefore?: string }>(
+      `/api/albums${tail ? `?${tail}` : ''}`,
+    );
   },
+  categories: () => get<{ categories: { name: string; count: number }[] }>('/api/categories'),
   album: (id: number) => get<AlbumView>(`/api/albums/${id}`),
   updateAlbum: (id: number, body: { name?: string; description?: string; privacy?: string }) =>
     patch<AlbumView>(`/api/albums/${id}`, body),

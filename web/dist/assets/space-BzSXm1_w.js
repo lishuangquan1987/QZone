@@ -1,4 +1,4 @@
-import{m as w,e as t,c as l,a as m,i as e,s as y,t as v,b as L}from"./index-vUjlpYFp.js";import{f as k,p as S}from"./components-DwAgUutm.js";async function T(o,b){var p;const c=(p=b.params.uin)!=null?p:"",g=w();if(c===g.uin){location.hash="#/home";return}o.innerHTML=`<div class="page"><div class="card reading">正在打开 ${t(c)} 的空间…</div></div>`;const[{user:s},n]=await Promise.all([l.user(c),l.followState(c).catch(()=>null)]);l.visit(s.uin,"主页").catch(()=>{}),o.innerHTML=`<div class="page">
+import{m as w,e as t,c as l,a as m,i as e,s as y,t as v,b as L}from"./index-3mm2EBp4.js";import{f as k,p as S}from"./components-DvKXSl2s.js";async function T(o,b){var p;const c=(p=b.params.uin)!=null?p:"",g=w();if(c===g.uin){location.hash="#/home";return}o.innerHTML=`<div class="page"><div class="card reading">正在打开 ${t(c)} 的空间…</div></div>`;const[{user:s},n]=await Promise.all([l.user(c),l.followState(c).catch(()=>null)]);l.visit(s.uin,"主页").catch(()=>{}),o.innerHTML=`<div class="page">
     <section class="hero compact">
       <div class="hero-cover" style="background-image:url('${t(s.cover)}')"></div>
       <div class="hero-inner">

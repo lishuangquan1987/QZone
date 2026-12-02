@@ -7,11 +7,13 @@ import (
 	"strings"
 	"time"
 
+	entsql "entgo.io/ent/dialect/sql"
 	"qzone/ent"
 	"qzone/ent/album"
 	"qzone/ent/follow"
 	"qzone/ent/photo"
 	"qzone/ent/photolike"
+	"qzone/ent/predicate"
 	"qzone/ent/user"
 )
 
@@ -209,17 +211,54 @@ func (s *Server) listAlbums(w http.ResponseWriter, r *http.Request, me *ent.User
 			q = q.Where(album.PrivacyEQ("public"))
 		}
 	}
-	rows, err := q.WithOwner().Order(ent.Desc(album.FieldCreatedAt)).All(ctx)
+	// 广场 / 好友动态是跨作者的长流，必须分页；个人空间一次给全
+	// （个人页的相册数量有限，且前端整体渲染依赖全量）。
+	paginate := feed == "plaza" || feed == "friends"
+	limit := 24
+	if paginate {
+		if v, err := strconv.Atoi(r.URL.Query().Get("limit")); err == nil && v > 0 && v <= 60 {
+			limit = v
+		}
+		if cur := parsePageCursor(r.URL.Query().Get("before")); cur != nil {
+			q = q.Where(albumAfterCursor(*cur))
+		}
+	}
+	q = q.WithOwner().Order(ent.Desc(album.FieldCreatedAt), ent.Desc(album.FieldID))
+	if paginate {
+		q = q.Limit(limit + 1)
+	}
+	rows, err := q.All(ctx)
 	if err != nil {
 		writeErr(w, err)
 		return
+	}
+	hasMore := false
+	if paginate && len(rows) > limit {
+		hasMore = true
+		rows = rows[:limit]
 	}
 	views, err := s.albumViews(ctx, rows, viewerID, false)
 	if err != nil {
 		writeErr(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"albums": views})
+	resp := map[string]any{"albums": views, "hasMore": hasMore}
+	if hasMore && len(rows) > 0 {
+		last := rows[len(rows)-1]
+		resp["nextBefore"] = cursor{
+			Nano: last.CreatedAt.UnixNano(), ID: last.ID,
+		}.encode()
+	}
+	writeJSON(w, http.StatusOK, resp)
+}
+
+// albumAfterCursor 相册流的翻页条件：(created_at, id) 元组严格小于游标。
+// 排序键只有时间一级，用不着文章游标里的 pinned / views 字段，
+// 但复用同一个 cursor 编码格式，前端不用分两套解析逻辑。
+func albumAfterCursor(c cursor) predicate.Album {
+	return predicate.Album(func(s *entsql.Selector) {
+		s.Where(entsql.CompositeLT([]string{"created_at", "id"}, time.Unix(0, c.Nano), c.ID))
+	})
 }
 
 func (s *Server) createAlbum(w http.ResponseWriter, r *http.Request, me *ent.User) {

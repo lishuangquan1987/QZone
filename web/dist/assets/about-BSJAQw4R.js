@@ -1,4 +1,4 @@
-import{m as r,c as e,e as s,i as d,t as n}from"./index-vUjlpYFp.js";import{r as l}from"./md-D8cYygOo.js";async function p(c,i){const t=r(),a=i.params.uin?(await e.user(i.params.uin)).user:t;c.innerHTML=`<div class="page narrow">
+import{m as r,c as e,e as s,i as d,t as n}from"./index-3mm2EBp4.js";import{r as l}from"./md-C7kBja2U.js";async function p(c,i){const t=r(),a=i.params.uin?(await e.user(i.params.uin)).user:t;c.innerHTML=`<div class="page narrow">
     <header class="about-head">
       <p class="page-eyebrow">ABOUT</p>
       <h1>关于 ${s(a.nickname)}</h1>

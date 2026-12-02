@@ -1834,3 +1834,14 @@ html[data-appearance='dark'] .pill.cat { background: hsl(var(--cat, 40) 26% 19%)
 .person-text b { font-size: 13.5px; font-weight: 600; }
 .person-text i { font-style: normal; font-size: 11.5px; color: var(--ink-soft); opacity: 0.75; }
 .person-main:hover .person-text b { text-decoration: underline; }
+
+/* ---------- 广场筛选行（排序 + 分类 chips） ---------- */
+.feed-filters { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 18px; }
+.feed-filters .seg { margin-bottom: 0; }
+.feed-filters .chip-row { flex: 1; min-width: 200px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; line-height: 1; }
+.chip i { font-style: normal; font-size: 11px; color: var(--muted); background: var(--sunken); padding: 2px 7px; border-radius: 999px; }
+.chip.active i { color: var(--on-ink); background: rgba(255, 255, 255, 0.18); }
+
+/* 标题最多两行，超长内容不会把卡片撑变形（摘要本来就 clamp 两行） */
+.post-row-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }

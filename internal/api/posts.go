@@ -793,3 +793,35 @@ func clip(s string, n int) string {
 func clipText(s string, n int) string { return clip(s, n) }
 
 var _ = sort.Strings
+
+// listCategories 广场分类筛选的数据源：公开文章按分类聚合计数。
+//
+// 只统计 public——分类 chips 在广场页展示，游客也能看到，
+// 私密文章不该通过这里泄露存在性。空分类（作者没填分类）不返回。
+func (s *Server) listCategories(w http.ResponseWriter, r *http.Request, me *ent.User) {
+	var agg []struct {
+		Category string `json:"category"`
+		Count    int    `json:"count"`
+	}
+	err := s.db.Post.Query().
+		Where(post.VisibilityEQ("public"), post.CategoryNEQ("")).
+		GroupBy(post.FieldCategory).
+		Aggregate(ent.Count()).
+		Scan(r.Context(), &agg)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	// 多的在前，同类内按名称稳定排，前端渲染顺序不会抖
+	sort.Slice(agg, func(i, j int) bool {
+		if agg[i].Count != agg[j].Count {
+			return agg[i].Count > agg[j].Count
+		}
+		return agg[i].Category < agg[j].Category
+	})
+	cats := make([]map[string]any, 0, len(agg))
+	for _, a := range agg {
+		cats = append(cats, map[string]any{"name": a.Category, "count": a.Count})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"categories": cats})
+}

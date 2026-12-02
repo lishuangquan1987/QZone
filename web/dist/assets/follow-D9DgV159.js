@@ -1,4 +1,4 @@
-import{c as w,t as g,m as h,e as n,a as v,i as p,s as y}from"./index-vUjlpYFp.js";async function E(l,i){var $,b;const a=i.params.tab==="follers"?"follers":"following",s=($=i.params.whose)!=null?$:"",e=h(),r=(b=e==null?void 0:e.uin)!=null?b:"",t=!s||s===r,c=s||r,d=t?a==="follers"?"关注我的人":"我关注的人":a==="follers"?`关注 ${n(s)} 的人`:`${n(s)} 关注的人`;l.innerHTML=`<div class="page">
+import{c as w,t as g,m as h,e as n,a as v,i as p,s as y}from"./index-3mm2EBp4.js";async function E(l,i){var $,b;const a=i.params.tab==="follers"?"follers":"following",s=($=i.params.whose)!=null?$:"",e=h(),r=(b=e==null?void 0:e.uin)!=null?b:"",t=!s||s===r,c=s||r,d=t?a==="follers"?"关注我的人":"我关注的人":a==="follers"?`关注 ${n(s)} 的人`:`${n(s)} 关注的人`;l.innerHTML=`<div class="page">
     <header class="page-head">
       <div>
         <p class="page-eyebrow">PEOPLE</p>

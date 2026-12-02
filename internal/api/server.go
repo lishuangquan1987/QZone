@@ -104,6 +104,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/posts/{id}/comments", s.auth(s.commentPost))
 	mux.HandleFunc("DELETE /api/posts/{id}/comments/{cid}", s.auth(s.deleteComment))
 
+	mux.HandleFunc("GET /api/categories", s.authOptional(s.listCategories))
 	mux.HandleFunc("GET /api/albums", s.authOptional(s.listAlbums))
 	mux.HandleFunc("POST /api/albums", s.auth(s.createAlbum))
 	mux.HandleFunc("GET /api/albums/{id}", s.auth(s.getAlbum))

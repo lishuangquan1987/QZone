@@ -39,14 +39,31 @@ interface FeedOpts {
 }
 
 /**
- * 广场与好友动态的共同实现：切页（动态 / 相册）、下拉加载。
+ * 广场与好友动态的共同实现：切页（动态 / 相册）、排序与分类筛选、下拉加载。
  *
- * 两者只差 feed 参数与文案，所以抽一份。分页游标在两个 tab 各自独立，
- * 切换 tab 时重置——共用游标会在切换后接着上一 tab 的位置翻页，
- * 出现半页空白再突然出来内容。
+ * 两者只差 feed 参数与文案，所以抽一份。三个筛选状态（tab / sort / cat）
+ * 全部放在 URL 查询串里：切换就是改 hash，路由重渲染——好处是
+ * 「广场的热门技术文」是一个可以直接分享的链接，游标天然归零。
+ * 分页游标在每种筛选组合下各自独立，切筛选必换 URL，不会串页。
  */
 async function renderFeedPage(root: HTMLElement, ctx: ViewCtx, opt: FeedOpts): Promise<void> {
   const tab = ctx.params.tab === 'albums' ? 'albums' : 'posts';
+  const sort = ctx.params.sort === 'popular' ? 'popular' : 'latest';
+  const category = ctx.params.cat ?? '';
+
+  // 筛选状态拼回 URL：只放非默认值，保持链接干净
+  const pageUrl = (over: { tab?: string; sort?: string; cat?: string }): string => {
+    const t = over.tab ?? tab;
+    const p = new URLSearchParams();
+    if (t !== 'posts') p.set('tab', t);
+    if (t === 'posts') {
+      if ((over.sort ?? sort) === 'popular') p.set('sort', 'popular');
+      const c = over.cat ?? category;
+      if (c) p.set('cat', c);
+    }
+    const q = String(p);
+    return `#/${opt.feed}${q ? `?${q}` : ''}`;
+  };
 
   root.innerHTML = `<div class="page">
     <header class="page-head">
@@ -63,10 +80,24 @@ async function renderFeedPage(root: HTMLElement, ctx: ViewCtx, opt: FeedOpts): P
     <div class="feed-tabs" role="tablist">
       ${TABS.map(
         (t) =>
-          `<button class="feed-tab ${t.key === tab ? 'active' : ''}" data-tab="${t.key}" role="tab"
-             aria-selected="${t.key === tab}">${icon(t.icon, 14)} ${t.label}</button>`
+          `<a class="feed-tab ${t.key === tab ? 'active' : ''}" data-tab="${t.key}" role="tab"
+             aria-selected="${t.key === tab}" href="${pageUrl({ tab: t.key })}">${icon(t.icon, 14)} ${t.label}</a>`,
       ).join('')}
     </div>
+
+    ${
+      tab === 'posts'
+        ? `<div class="feed-filters">
+            <div class="seg" role="group" aria-label="排序">
+              <a class="seg-btn ${sort === 'latest' ? 'active' : ''}" aria-pressed="${sort === 'latest'}"
+                 href="${pageUrl({ sort: 'latest' })}">${icon('clock', 12)} 最新</a>
+              <a class="seg-btn ${sort === 'popular' ? 'active' : ''}" aria-pressed="${sort === 'popular'}"
+                 href="${pageUrl({ sort: 'popular' })}">${icon('star', 12)} 热门</a>
+            </div>
+            <div class="chip-row" id="feed-cats" hidden></div>
+          </div>`
+        : ''
+    }
 
     <div id="feed-body">${skeleton(3)}</div>
     <button class="btn btn-ghost btn-block" id="feed-more" hidden>加载更多</button>
@@ -75,18 +106,27 @@ async function renderFeedPage(root: HTMLElement, ctx: ViewCtx, opt: FeedOpts): P
   const body = root.querySelector<HTMLElement>('#feed-body')!;
   const more = root.querySelector<HTMLButtonElement>('#feed-more')!;
 
-  root.querySelectorAll<HTMLElement>('[data-tab]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const key = btn.dataset.tab!;
-      if (key === tab) return;
-      location.hash = `#/${opt.feed === 'plaza' ? 'plaza' : 'friends'}?tab=${key}`;
-    });
-  });
+  // 分类 chips：后端聚合好才显示；旧后端没这个接口就静默隐藏，不影响主流程
+  const catRow = root.querySelector<HTMLElement>('#feed-cats');
+  if (catRow) {
+    try {
+      const r = await api.categories();
+      if (r.categories.length) {
+        const chip = (name: string, count: number): string =>
+          `<a class="chip ${name === category ? 'active' : ''}"
+              href="${pageUrl({ cat: name === category ? '' : name })}">
+             ${esc(name)}<i>${count}</i></a>`;
+        const all = `<a class="chip ${!category ? 'active' : ''}" href="${pageUrl({ cat: '' })}">全部</a>`;
+        catRow.innerHTML = all + r.categories.map((c) => chip(c.name, c.count)).join('');
+        catRow.hidden = false;
+      }
+    } catch {
+      /* 分类接口不可用时 chips 保持隐藏 */
+    }
+  }
 
   let cursor: string | undefined;
   let loading = false;
-
-  
 
   async function loadMore(): Promise<void> {
     if (loading) return;
@@ -95,7 +135,13 @@ async function renderFeedPage(root: HTMLElement, ctx: ViewCtx, opt: FeedOpts): P
     more.textContent = '正在加载…';
     try {
       if (tab === 'posts') {
-        const r = await api.posts({ feed: opt.feed, before: cursor, limit: 10 });
+        const r = await api.posts({
+          feed: opt.feed,
+          before: cursor,
+          limit: 10,
+          sort: sort === 'popular' ? 'popular' : undefined,
+          category: category || undefined,
+        });
         const rows = r.posts.map((p) => postRowWithAuthorHTML(p)).join('');
         if (cursor) {
           // 追加到**已有列表内部**，不要每次都新建一个 .post-list 容器——
@@ -111,12 +157,18 @@ async function renderFeedPage(root: HTMLElement, ctx: ViewCtx, opt: FeedOpts): P
         cursor = r.nextBefore;
         more.hidden = !r.hasMore;
       } else {
-        const r = await api.albums(undefined, opt.feed);
-        body.innerHTML = r.albums.length
-          ? `<div class="album-grid">${r.albums.map((a) => albumCardHTML(a)).join('')}</div>`
-          : `<div class="card empty"><p class="empty-title">这里还没有公开相册。</p></div>`;
-        // 相册接口暂不分页，一次性给全
-        more.hidden = true;
+        const r = await api.albums(undefined, opt.feed, cursor);
+        const rows = r.albums.map((a) => albumCardHTML(a)).join('');
+        if (cursor) {
+          const grid = body.querySelector('.album-grid');
+          if (grid) grid.insertAdjacentHTML('beforeend', rows);
+        } else {
+          body.innerHTML = r.albums.length
+            ? `<div class="album-grid">${rows}</div>`
+            : `<div class="card empty"><p class="empty-title">这里还没有公开相册。</p></div>`;
+        }
+        cursor = r.nextBefore;
+        more.hidden = !r.hasMore;
       }
     } catch (err) {
       body.innerHTML = `<div class="card empty">
